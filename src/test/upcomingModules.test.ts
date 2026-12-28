@@ -9,15 +9,15 @@ describe('Syllabus module registry & coming-soon placeholders', () => {
     expect(labels.size).toBe(SYLLABUS_MODULES.length);
   });
 
-  it('registers Laplace Transform & s-Plane as an upcoming coming-soon module', () => {
+  it('registers Laplace Transform & s-Plane as an active module', () => {
     const laplace = SYLLABUS_MODULES.find((m) => m.path === '/lab/laplace');
     expect(laplace).toBeDefined();
-    expect(laplace?.active).toBe(false);
+    expect(laplace?.active).toBe(true);
   });
 
-  it('registers Frequency Response / Bode Plots as an upcoming coming-soon module', () => {
+  it('registers Frequency Response / Bode Plots as an active module', () => {
     const bode = SYLLABUS_MODULES.find((m) => m.path === '/lab/bode');
     expect(bode).toBeDefined();
-    expect(bode?.active).toBe(false);
+    expect(bode?.active).toBe(true);
   });
 });

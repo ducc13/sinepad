@@ -69,13 +69,13 @@ export const SYLLABUS_MODULES: SyllabusModule[] = [
   {
     path: '/lab/laplace',
     label: 'Laplace / s-Plane',
-    active: false,
+    active: true,
     summary: 'Place continuous-time poles and zeros on s = σ + jω, inspect ROC strips, and connect to CTFT.',
   },
   {
     path: '/lab/bode',
     label: 'Bode / Freq Resp.',
-    active: false,
+    active: true,
     summary: 'Plot log-frequency dB magnitude, unwrapped phase, straight-line asymptotes, and corners.',
   },
 ];

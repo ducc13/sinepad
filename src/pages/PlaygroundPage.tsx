@@ -682,6 +682,9 @@ export function PlaygroundPage() {
               <button type="button" className="btn btn-sm" onClick={() => handleSendTo('/lab/z-transform', 'Z-Transform')}>
                 Z-Transform <ArrowRight size={13} aria-hidden="true" />
               </button>
+              <button type="button" className="btn btn-sm" onClick={() => handleSendTo('/lab/laplace', 'Laplace')}>
+                Laplace (s-plane) <ArrowRight size={13} aria-hidden="true" />
+              </button>
             </div>
           </div>
 

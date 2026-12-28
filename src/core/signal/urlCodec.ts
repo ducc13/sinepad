@@ -1,4 +1,5 @@
 import { MAX_EXPR_LENGTH, MAX_SAMPLES } from '../math/conventions';
+import type { BodeConfig, BodeFreqUnit } from './bode';
 import type { ConvolutionConfig } from './convolution';
 import type { CtftConfig, FrequencyUnit, SpectrumDisplayMode } from './ctft';
 import {
@@ -10,6 +11,7 @@ import {
 } from './dft';
 import type { DtftConfig, DtftDisplayMode, DtftFreqUnit } from './dtft';
 import type { FourierSeriesConfig, SpectrumBasisMode } from './fourierSeries';
+import type { LaplaceConfig, LaplaceRocMode, LaplaceRootEntry } from './laplace';
 import type { LtiPropertyTab, LtiSystemConfig } from './lti';
 import type { ReconstructionKind, SamplingConfig } from './sampling';
 import type { SignalsLabConfig, SignalsLabTab } from './signalsLab';
@@ -841,6 +843,132 @@ export function decodeSignalsLabFromQuery(
         params: decodedParams,
       },
       ...(validTab(raw.t) ? { tab: raw.t } : {}),
+    };
+  } catch {
+    return null;
+  }
+}
+
+interface EncodedLaplacePayload {
+  g?: number;
+  z?: Array<[number, number, 0 | 1]>;
+  p?: Array<[number, number, 0 | 1]>;
+  rm?: LaplaceRocMode;
+  ri?: number;
+  t0?: number;
+  t1?: number;
+  wm?: number;
+  db?: boolean;
+}
+
+export function encodeLaplaceToQuery(cfg: LaplaceConfig, showDb?: boolean): string {
+  const payload: EncodedLaplacePayload = {
+    g: cfg.gain,
+    z: cfg.zeros.map((z) => [z.re, z.im, z.conjugatePair ? 1 : 0]),
+    p: cfg.poles.map((p) => [p.re, p.im, p.conjugatePair ? 1 : 0]),
+    rm: cfg.rocMode,
+    ri: cfg.rocStripIndex,
+    t0: cfg.tMin,
+    t1: cfg.tMax,
+    wm: cfg.omegaMax,
+    ...(typeof showDb === 'boolean' ? { db: showDb } : {}),
+  };
+  return `lp=${toBase64Url(JSON.stringify(payload))}`;
+}
+
+export function decodeLaplaceFromQuery(
+  search: string
+): { config: Partial<LaplaceConfig>; showDb?: boolean } | null {
+  try {
+    const query = search.startsWith('?') ? search.slice(1) : search;
+    const params = new URLSearchParams(query);
+    const encoded = params.get('lp');
+    if (!encoded) return null;
+
+    const raw = JSON.parse(fromBase64Url(encoded)) as EncodedLaplacePayload;
+    if (!raw || typeof raw !== 'object') return null;
+
+    const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+    const parseRoots = (arr: unknown, prefix: string): LaplaceRootEntry[] | undefined => {
+      if (!Array.isArray(arr)) return undefined;
+      return arr
+        .slice(0, 12)
+        .filter((item) => Array.isArray(item) && item.length >= 2 && fin(item[0]) && fin(item[1]))
+        .map((item, idx) => ({
+          id: `${prefix}${idx + 1}`,
+          re: Number(Math.max(-50, Math.min(50, item[0])).toFixed(4)),
+          im: Number(Math.max(-50, Math.min(50, item[1])).toFixed(4)),
+          conjugatePair: Boolean(item[2]),
+        }));
+    };
+
+    const validRoc = (r: unknown): r is LaplaceRocMode =>
+      r === 'causal' || r === 'anticausal' || r === 'two-sided';
+
+    const zeros = parseRoots(raw.z, 'lz');
+    const poles = parseRoots(raw.p, 'lp');
+
+    return {
+      config: {
+        ...(fin(raw.g) ? { gain: raw.g } : {}),
+        ...(zeros ? { zeros } : {}),
+        ...(poles ? { poles } : {}),
+        ...(validRoc(raw.rm) ? { rocMode: raw.rm } : {}),
+        ...(fin(raw.ri) ? { rocStripIndex: Math.max(0, Math.floor(raw.ri)) } : {}),
+        ...(fin(raw.t0) ? { tMin: raw.t0 } : {}),
+        ...(fin(raw.t1) ? { tMax: raw.t1 } : {}),
+        ...(fin(raw.wm) && raw.wm > 0 ? { omegaMax: raw.wm } : {}),
+      },
+      ...(typeof raw.db === 'boolean' ? { showDb: raw.db } : {}),
+    };
+  } catch {
+    return null;
+  }
+}
+
+interface EncodedBodePayload {
+  b?: string;
+  a?: string;
+  w0?: number;
+  w1?: number;
+  u?: BodeFreqUnit;
+  as?: boolean;
+}
+
+export function encodeBodeToQuery(cfg: BodeConfig): string {
+  const payload: EncodedBodePayload = {
+    b: cfg.bRaw,
+    a: cfg.aRaw,
+    w0: cfg.omegaMin,
+    w1: cfg.omegaMax,
+    u: cfg.freqUnit,
+    as: cfg.showAsymptotes,
+  };
+  return `bd=${toBase64Url(JSON.stringify(payload))}`;
+}
+
+export function decodeBodeFromQuery(search: string): { config: Partial<BodeConfig> } | null {
+  try {
+    const query = search.startsWith('?') ? search.slice(1) : search;
+    const params = new URLSearchParams(query);
+    const encoded = params.get('bd');
+    if (!encoded) return null;
+
+    const raw = JSON.parse(fromBase64Url(encoded)) as EncodedBodePayload;
+    if (!raw || typeof raw !== 'object') return null;
+
+    const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0;
+    const validUnit = (u: unknown): u is BodeFreqUnit => u === 'rad' || u === 'hz';
+
+    return {
+      config: {
+        ...(typeof raw.b === 'string' && raw.b.length <= 120 ? { bRaw: raw.b } : {}),
+        ...(typeof raw.a === 'string' && raw.a.length <= 120 ? { aRaw: raw.a } : {}),
+        ...(fin(raw.w0) ? { omegaMin: raw.w0 } : {}),
+        ...(fin(raw.w1) ? { omegaMax: raw.w1 } : {}),
+        ...(validUnit(raw.u) ? { freqUnit: raw.u } : {}),
+        ...(typeof raw.as === 'boolean' ? { showAsymptotes: raw.as } : {}),
+      },
     };
   } catch {
     return null;
