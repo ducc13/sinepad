@@ -27,8 +27,17 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+          cache: pip
+      - name: Install Python dependencies
+        run: pip install numpy
       - name: Run tests
         run: npm test
+      - name: Verify numerical engines against NumPy
+        run: python scripts/compare_numpy.py
       - name: Build
         run: npm run build
       - name: Upload Pages artifact

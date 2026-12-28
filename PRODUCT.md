@@ -39,8 +39,8 @@ Static web application deployed on GitHub Pages (`https://ducc13.github.io/sinep
 
 ## Evidence on Hand
 
-- All 10 syllabus modules live (`Signal Playground`, `CT / DT Signals`, `LTI Systems`, `Convolution`, `Fourier Series`, `CTFT`, `DTFT`, `DFT / FFT`, `Sampling`, and `Z-Transform`) sharing unified expression parsing, URL sharing, cross-module handoffs, Light/Dark graph-paper theming, KaTeX notation, Web Audio waveform/aliasing synthesis, and interactive Plotly/SVG visualizations.
-- Passing Vitest unit tests (`src/test/`) across 13 suites (79 tests) verifying analytic math, parsing, signal decomposition, convolution identities, Fourier transforms/series, sampling/aliasing, LTI probes, Z-Transform ROCs & polynomial root solving, theme storage migration, and audio synthesis.
+- All 12 syllabus modules live (`Signal Playground`, `CT / DT Signals`, `LTI Systems`, `Convolution`, `Fourier Series`, `CTFT`, `DTFT`, `DFT / FFT`, `Sampling`, `Z-Transform`, `Laplace / s-Plane`, and `Bode / Freq Resp.`) sharing unified expression parsing, URL sharing, cross-module handoffs, Light/Dark graph-paper theming, KaTeX notation, Web Audio waveform/aliasing synthesis, and interactive Plotly/SVG visualizations.
+- Passing Vitest unit tests (`src/test/`) across 16 suites (118 tests) plus Python/NumPy cross-verification (`scripts/compare_numpy.py`) verifying analytic math, parsing, signal decomposition, convolution identities, Fourier transforms/series, sampling/aliasing, LTI probes, Z-Transform & Laplace ROCs/root solving, Bode frequency response & margins, theme storage migration, and audio synthesis.
 
 ## Product Principles
 
