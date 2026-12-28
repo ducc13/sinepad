@@ -341,7 +341,7 @@ export function BodePlots({ result, onToggleAsymptotes }: BodePlotsProps) {
       };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
       {/* Fig. 1: Bode Magnitude (dB) */}
       <figure className="notebook-figure" aria-label="Fig. 1: Bode magnitude response in dB">
         <div className="legend-strip">
@@ -409,7 +409,7 @@ export function BodePlots({ result, onToggleAsymptotes }: BodePlotsProps) {
           tabIndex={hasValid ? 0 : undefined}
           aria-label="Interactive Bode magnitude dB plot."
           {...magCrosshair.stageHandlers}
-          style={{ position: 'relative', width: '100%', height: 'clamp(225px, 27vh, 275px)' }}
+          style={{ position: 'relative', width: '100%', height: 'clamp(195px, 24vh, 255px)' }}
         >
           {!hasValid ? (
             <div
@@ -529,7 +529,7 @@ export function BodePlots({ result, onToggleAsymptotes }: BodePlotsProps) {
           tabIndex={hasValid ? 0 : undefined}
           aria-label="Interactive unwrapped Bode phase plot."
           {...phaseCrosshair.stageHandlers}
-          style={{ position: 'relative', width: '100%', height: 'clamp(210px, 25vh, 260px)' }}
+          style={{ position: 'relative', width: '100%', height: 'clamp(180px, 22vh, 240px)' }}
         >
           {hasValid && (
             <>

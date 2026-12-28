@@ -390,9 +390,9 @@ export function LaplacePage() {
         })}
       </PresetBar>
 
-      <div className="playground-layout">
-        <aside className="lab-bench-panel" aria-label="Laplace pole-zero and ROC controls">
-          <div className="notebook-sheet lab-bench-stack">
+      <div className="playground-grid">
+        <aside className="lab-controls-col" aria-label="Laplace pole-zero and ROC controls">
+          <div className="lab-bench-sheet">
             <section className="lab-bench-section">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
                 <h2 style={{ margin: 0, fontSize: '1.08rem', fontWeight: 600 }}>Transfer Function H(s)</h2>
@@ -651,7 +651,7 @@ export function LaplacePage() {
           </div>
         </aside>
 
-        <div className="lab-main-stack">
+        <div className="lab-plot-col">
           <LaplacePlots
             result={result}
             showDb={showDb}

@@ -223,9 +223,9 @@ export function BodePage() {
         })}
       </PresetBar>
 
-      <div className="playground-layout">
-        <aside className="lab-bench-panel" aria-label="Transfer function and frequency axis controls">
-          <div className="notebook-sheet lab-bench-stack">
+      <div className="playground-grid">
+        <aside className="lab-controls-col" aria-label="Transfer function and frequency axis controls">
+          <div className="lab-bench-sheet">
             <section className="lab-bench-section">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
                 <h2 style={{ margin: 0, fontSize: '1.08rem', fontWeight: 600 }}>Transfer Function H(s)</h2>
@@ -367,43 +367,45 @@ export function BodePage() {
               </div>
             </section>
 
-            <section className="lab-bench-section">
-              <h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 600 }}>Factored Corner Breaks</h2>
-              <div className="ui-sans" style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', fontSize: '0.86rem' }}>
-                {result.originOrder !== 0 && (
-                  <div className="mono" style={{ padding: '0.35rem 0.55rem', background: 'var(--paper)', borderRadius: 'var(--r-sm)', border: '1px solid var(--border-hairline)' }}>
-                    s^{result.originOrder}: {result.originOrder > 0 ? `+${20 * result.originOrder}` : 20 * result.originOrder} dB/dec, {90 * result.originOrder}°
-                  </div>
-                )}
-                {result.corners.length === 0 ? (
-                  <p style={{ margin: 0, color: 'var(--ink-muted)' }}>No non-origin corner breaks.</p>
-                ) : (
-                  result.corners.map((c, idx) => (
-                    <div
-                      key={`${c.label}-${idx}`}
-                      className="mono"
-                      style={{
-                        padding: '0.35rem 0.55rem',
-                        borderRadius: 'var(--r-sm)',
-                        border: '1px solid var(--border-hairline)',
-                        background: 'var(--paper)',
-                        color: c.kind === 'pole' ? 'var(--pen-output-text)' : 'var(--pen-input)',
-                      }}
-                    >
-                      {c.label} {config.freqUnit === 'hz' ? 'Hz' : 'rad/s'}
-                    </div>
-                  ))
-                )}
-              </div>
-            </section>
           </div>
         </aside>
 
-        <div className="lab-main-stack">
+        <div className="lab-plot-col">
           <BodePlots
             result={result}
             onToggleAsymptotes={(showAsymptotes) => updateConfig({ showAsymptotes }, false)}
           />
+
+          <section className="notebook-sheet" aria-label="Factored corner break frequencies" style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+            <h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 600 }}>Factored Corner Breaks</h2>
+            <div className="ui-sans" style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem', fontSize: '0.86rem' }}>
+              {result.originOrder !== 0 && (
+                <div className="mono" style={{ padding: '0.35rem 0.55rem', background: 'var(--paper)', borderRadius: 'var(--r-sm)', border: '1px solid var(--border-hairline)' }}>
+                  s^{result.originOrder}: {result.originOrder > 0 ? `+${20 * result.originOrder}` : 20 * result.originOrder} dB/dec, {90 * result.originOrder}°
+                </div>
+              )}
+              {result.corners.length === 0 ? (
+                <p style={{ margin: 0, color: 'var(--ink-muted)' }}>No non-origin corner breaks.</p>
+              ) : (
+                result.corners.map((c, idx) => (
+                  <div
+                    key={`${c.label}-${idx}`}
+                    className="mono"
+                    style={{
+                      padding: '0.35rem 0.55rem',
+                      borderRadius: 'var(--r-sm)',
+                      border: '1px solid var(--border-hairline)',
+                      background: 'var(--paper)',
+                      color: c.kind === 'pole' ? 'var(--pen-output-text)' : 'var(--pen-input)',
+                    }}
+                  >
+                    {c.label} {config.freqUnit === 'hz' ? 'Hz' : 'rad/s'}
+                  </div>
+                ))
+              )}
+            </div>
+          </section>
+
           <TeachingPanel metadata={config.metadata ?? fallbackMeta} />
         </div>
       </div>
