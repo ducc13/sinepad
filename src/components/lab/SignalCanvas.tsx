@@ -40,15 +40,14 @@ export interface SignalCanvasProps {
   emptyMessage?: string;
   errorMessage?: string;
   errorHint?: string;
-  isDtftPeriodic?: boolean;
   tableTitle?: string;
   onFrameSample?: (deltaMs: number) => void;
 }
 
-const PAD_LEFT = 54;
+const PAD_LEFT = 52;
 const PAD_RIGHT = 14;
 const PAD_TOP = 14;
-const PAD_BOTTOM = 36;
+const PAD_BOTTOM = 34;
 
 function readToken(name: string, fallback: string): string {
   if (typeof window === 'undefined') return fallback;
@@ -123,8 +122,6 @@ export function SignalCanvas({
   const [showTable, setShowTable] = useState(false);
   const [readoutText, setReadoutText] = useState<string>('');
   const [hoverState, setHoverState] = useState<{
-    cssX: number;
-    cssY: number;
     xVal: number;
     yVal: number;
     color: string;
@@ -134,6 +131,28 @@ export function SignalCanvas({
   const viewXRef = useRef<[number, number]>([...defaultXRange]);
   const viewYRef = useRef<[number, number]>([...defaultYRange]);
   const userNavigatedRef = useRef(false);
+
+  // Latest render props stored in ref so RAF draw callback never invalidates ResizeObserver
+  const renderStateRef = useRef({
+    series,
+    xLabel,
+    yLabel,
+    hoverState,
+    verticalCursorX,
+    highlightOverlay,
+    theme,
+    onFrameSample,
+  });
+  renderStateRef.current = {
+    series,
+    xLabel,
+    yLabel,
+    hoverState,
+    verticalCursorX,
+    highlightOverlay,
+    theme,
+    onFrameSample,
+  };
 
   // Animation state for smooth signal toggle fade + pan/zoom render scheduling
   const alphaMapRef = useRef<Map<string, number>>(new Map());
@@ -157,8 +176,8 @@ export function SignalCanvas({
     viewY: [number, number];
   } | null>(null);
 
-  // Re-fit view when user has NOT manually panned/zoomed (or domain structure changes significantly)
-  const structureSig = `${defaultXRange[0]}|${defaultXRange[1]}|${series.length > 0 ? series[0].mode : 'ct'}`;
+  // Re-baseline view when signal count / bounds / mode structure changes
+  const structureSig = `${defaultXRange[0]}|${defaultXRange[1]}|${series.length}|${series.map((s) => `${s.id}:${s.mode}`).join(',')}`;
   const prevStructSigRef = useRef(structureSig);
   if (prevStructSigRef.current !== structureSig) {
     prevStructSigRef.current = structureSig;
@@ -169,365 +188,352 @@ export function SignalCanvas({
     viewYRef.current = [...defaultYRange];
   }
 
-  const drawCanvas = useCallback(
-    (timestamp: number) => {
-      rafIdRef.current = null;
-      const canvas = canvasRef.current;
-      const stage = stageRef.current;
-      if (!canvas || !stage) return;
+  const drawCanvas = useCallback((timestamp: number) => {
+    rafIdRef.current = null;
+    const canvas = canvasRef.current;
+    const stage = stageRef.current;
+    if (!canvas || !stage) return;
 
-      if (lastFrameTsRef.current > 0 && onFrameSample) {
-        const dt = timestamp - lastFrameTsRef.current;
-        if (dt > 0 && dt < 500) onFrameSample(dt);
+    const st = renderStateRef.current;
+    if (lastFrameTsRef.current > 0 && st.onFrameSample) {
+      const dt = timestamp - lastFrameTsRef.current;
+      if (dt > 0 && dt < 500) st.onFrameSample(dt);
+    }
+    lastFrameTsRef.current = timestamp;
+
+    const cssW = stage.clientWidth;
+    const cssH = stage.clientHeight;
+    if (cssW < 20 || cssH < 20) return;
+
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const targetW = Math.round(cssW * dpr);
+    const targetH = Math.round(cssH * dpr);
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+    }
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    ctx.save();
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, cssW, cssH);
+
+    const plotW = Math.max(20, cssW - PAD_LEFT - PAD_RIGHT);
+    const plotH = Math.max(20, cssH - PAD_TOP - PAD_BOTTOM);
+
+    const [xMin, xMax] = viewXRef.current;
+    const [yMin, yMax] = viewYRef.current;
+    const xSpan = Math.max(1e-12, xMax - xMin);
+    const ySpan = Math.max(1e-12, yMax - yMin);
+
+    const toPxX = (xv: number) => PAD_LEFT + ((xv - xMin) / xSpan) * plotW;
+    const toPxY = (yv: number) => PAD_TOP + (1 - (yv - yMin) / ySpan) * plotH;
+
+    const paperBg = readToken('--paper-card', '#fbfaf7');
+    const gridColor = readToken('--plot-grid', '#c4d0cd');
+    const axisStrong = readToken('--border-strong', 'rgba(31,36,48,0.28)');
+    const inkColor = readToken('--ink', '#1f2430');
+    const mutedInk = readToken('--ink-muted', '#555e6e');
+
+    ctx.fillStyle = paperBg;
+    ctx.fillRect(PAD_LEFT, PAD_TOP, plotW, plotH);
+
+    const xTicks = niceTicks(xMin, xMax, Math.max(4, Math.floor(plotW / 86)));
+    const yTicks = niceTicks(yMin, yMax, Math.max(3, Math.floor(plotH / 56)));
+
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = gridColor;
+    ctx.beginPath();
+    for (const xt of xTicks) {
+      const px = Math.round(toPxX(xt)) + 0.5;
+      if (px >= PAD_LEFT && px <= PAD_LEFT + plotW) {
+        ctx.moveTo(px, PAD_TOP);
+        ctx.lineTo(px, PAD_TOP + plotH);
       }
-      lastFrameTsRef.current = timestamp;
-
-      const cssW = stage.clientWidth;
-      const cssH = stage.clientHeight;
-      if (cssW < 20 || cssH < 20) return;
-
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
-      const targetW = Math.round(cssW * dpr);
-      const targetH = Math.round(cssH * dpr);
-      if (canvas.width !== targetW || canvas.height !== targetH) {
-        canvas.width = targetW;
-        canvas.height = targetH;
+    }
+    for (const yt of yTicks) {
+      const py = Math.round(toPxY(yt)) + 0.5;
+      if (py >= PAD_TOP && py <= PAD_TOP + plotH) {
+        ctx.moveTo(PAD_LEFT, py);
+        ctx.lineTo(PAD_LEFT + plotW, py);
       }
+    }
+    ctx.stroke();
 
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
+    // Zero axes inside plot region
+    ctx.strokeStyle = axisStrong;
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    if (yMin <= 0 && yMax >= 0) {
+      const y0 = Math.round(toPxY(0)) + 0.5;
+      ctx.moveTo(PAD_LEFT, y0);
+      ctx.lineTo(PAD_LEFT + plotW, y0);
+    }
+    if (xMin <= 0 && xMax >= 0) {
+      const x0 = Math.round(toPxX(0)) + 0.5;
+      ctx.moveTo(x0, PAD_TOP);
+      ctx.lineTo(x0, PAD_TOP + plotH);
+    }
+    ctx.stroke();
 
-      const prefersReduced =
-        typeof window !== 'undefined' &&
-        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    // Clip curves strictly inside plot rectangle
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(PAD_LEFT, PAD_TOP, plotW, plotH);
+    ctx.clip();
 
+    let needsAnotherAnimFrame = false;
+
+    // Linked frequency sinusoidal component overlay (from hovering Frequency view)
+    if (st.highlightOverlay && Number.isFinite(st.highlightOverlay.freq)) {
+      const ov = st.highlightOverlay;
+      const amp = Math.max(0.08, Math.min(Math.abs(ov.amp), ySpan * 0.45));
       ctx.save();
-      ctx.scale(dpr, dpr);
-      ctx.clearRect(0, 0, cssW, cssH);
-
-      const plotW = Math.max(20, cssW - PAD_LEFT - PAD_RIGHT);
-      const plotH = Math.max(20, cssH - PAD_TOP - PAD_BOTTOM);
-
-      const [xMin, xMax] = viewXRef.current;
-      const [yMin, yMax] = viewYRef.current;
-      const xSpan = Math.max(1e-12, xMax - xMin);
-      const ySpan = Math.max(1e-12, yMax - yMin);
-
-      const toPxX = (xv: number) => PAD_LEFT + ((xv - xMin) / xSpan) * plotW;
-      const toPxY = (yv: number) => PAD_TOP + (1 - (yv - yMin) / ySpan) * plotH;
-
-      const paperBg = readToken('--paper-card', '#fbfaf7');
-      const gridColor = readToken('--plot-grid', '#c4d0cd');
-      const axisStrong = readToken('--border-strong', 'rgba(31,36,48,0.28)');
-      const inkColor = readToken('--ink', '#1f2430');
-      const mutedInk = readToken('--ink-muted', '#555e6e');
-
-      // Subtle grid strictly inside plot frame
-      ctx.fillStyle = paperBg;
-      ctx.fillRect(PAD_LEFT, PAD_TOP, plotW, plotH);
-
-      const xTicks = niceTicks(xMin, xMax, Math.max(4, Math.floor(plotW / 86)));
-      const yTicks = niceTicks(yMin, yMax, Math.max(3, Math.floor(plotH / 56)));
-
-      ctx.lineWidth = 1;
-      ctx.strokeStyle = gridColor;
+      ctx.globalAlpha = 0.72;
+      ctx.strokeStyle = ov.color;
+      ctx.lineWidth = 1.7;
+      ctx.setLineDash([6, 4]);
       ctx.beginPath();
-      for (const xt of xTicks) {
-        const px = Math.round(toPxX(xt)) + 0.5;
-        if (px >= PAD_LEFT && px <= PAD_LEFT + plotW) {
-          ctx.moveTo(px, PAD_TOP);
-          ctx.lineTo(px, PAD_TOP + plotH);
-        }
-      }
-      for (const yt of yTicks) {
-        const py = Math.round(toPxY(yt)) + 0.5;
-        if (py >= PAD_TOP && py <= PAD_TOP + plotH) {
-          ctx.moveTo(PAD_LEFT, py);
-          ctx.lineTo(PAD_LEFT + plotW, py);
-        }
+      const steps = Math.min(260, Math.max(80, Math.floor(plotW / 3)));
+      for (let i = 0; i <= steps; i++) {
+        const t = xMin + (i / steps) * xSpan;
+        const arg =
+          ov.domain === 'dt'
+            ? ov.freq * t + ov.phaseRad
+            : 2 * Math.PI * ov.freq * t + ov.phaseRad;
+        const py = toPxY(amp * Math.cos(arg));
+        const px = toPxX(t);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
       }
       ctx.stroke();
+      ctx.restore();
+    }
 
-      // Zero axes inside plot region
-      ctx.strokeStyle = axisStrong;
-      ctx.lineWidth = 1.25;
-      ctx.beginPath();
-      if (yMin <= 0 && yMax >= 0) {
-        const y0 = Math.round(toPxY(0)) + 0.5;
-        ctx.moveTo(PAD_LEFT, y0);
-        ctx.lineTo(PAD_LEFT + plotW, y0);
+    const maxBuckets = Math.max(240, Math.floor(plotW * 1.1));
+    for (const s of st.series) {
+      const prevAlpha = alphaMapRef.current.get(s.id);
+      const targetAlpha = s.visible ? 1 : 0;
+      let alpha = targetAlpha;
+      if (!prefersReduced && prevAlpha !== undefined && Math.abs(prevAlpha - targetAlpha) > 0.02) {
+        alpha = prevAlpha + (targetAlpha - prevAlpha) * 0.28;
+        alphaMapRef.current.set(s.id, alpha);
+        needsAnotherAnimFrame = true;
+      } else {
+        alphaMapRef.current.set(s.id, targetAlpha);
       }
-      if (xMin <= 0 && xMax >= 0) {
-        const x0 = Math.round(toPxX(0)) + 0.5;
-        ctx.moveTo(x0, PAD_TOP);
-        ctx.lineTo(x0, PAD_TOP + plotH);
-      }
-      ctx.stroke();
 
-      // Clip traces strictly inside plot rectangle
+      if (alpha <= 0.01) continue;
+
       ctx.save();
-      ctx.beginPath();
-      ctx.rect(PAD_LEFT, PAD_TOP, plotW, plotH);
-      ctx.clip();
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = s.color;
+      ctx.fillStyle = s.color;
+      ctx.lineWidth = s.lineWidth ?? 2.3;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      if (s.dashed) ctx.setLineDash([6, 4]);
 
-      let needsAnotherAnimFrame = false;
-
-      // Linked frequency sinusoidal overlay (from hovering Frequency view)
-      if (highlightOverlay && Number.isFinite(highlightOverlay.freq)) {
-        const f = highlightOverlay.freq;
-        const amp = Math.max(0.05, Math.min(Math.abs(highlightOverlay.amp), ySpan * 0.45));
-        ctx.save();
-        ctx.globalAlpha = 0.6;
-        ctx.strokeStyle = highlightOverlay.color;
-        ctx.lineWidth = 1.6;
-        ctx.setLineDash([6, 4]);
+      if (s.mode === 'ct') {
+        const dec = decimateSeriesMinMax({
+          xValues: s.xValues,
+          yValues: s.yValues,
+          discontinuityIndices: s.discontinuityIndices,
+          xMin,
+          xMax,
+          maxBuckets,
+        });
         ctx.beginPath();
-        const steps = Math.min(280, Math.max(80, Math.floor(plotW / 3)));
-        for (let i = 0; i <= steps; i++) {
-          const t = xMin + (i / steps) * xSpan;
-          const arg =
-            highlightOverlay.domain === 'dt'
-              ? f * t + highlightOverlay.phaseRad
-              : 2 * Math.PI * f * t + highlightOverlay.phaseRad;
-          const py = toPxY(amp * Math.cos(arg));
-          const px = toPxX(t);
-          if (i === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        }
-        ctx.stroke();
-        ctx.restore();
-      }
-
-      // Draw each signal curve with min-max decimation & visibility opacity fade
-      const maxBuckets = Math.max(240, Math.floor(plotW * 1.1));
-      for (const s of series) {
-        const prevAlpha = alphaMapRef.current.get(s.id);
-        const targetAlpha = s.visible ? 1 : 0;
-        let alpha = targetAlpha;
-        if (!prefersReduced && prevAlpha !== undefined && Math.abs(prevAlpha - targetAlpha) > 0.02) {
-          alpha = prevAlpha + (targetAlpha - prevAlpha) * 0.28;
-          alphaMapRef.current.set(s.id, alpha);
-          needsAnotherAnimFrame = true;
-        } else {
-          alphaMapRef.current.set(s.id, targetAlpha);
-        }
-
-        if (alpha <= 0.01) continue;
-
-        ctx.save();
-        ctx.globalAlpha = alpha;
-        ctx.strokeStyle = s.color;
-        ctx.fillStyle = s.color;
-        ctx.lineWidth = s.lineWidth ?? 2.3;
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
-        if (s.dashed) ctx.setLineDash([6, 4]);
-
-        if (s.mode === 'ct') {
-          const dec = decimateSeriesMinMax({
-            xValues: s.xValues,
-            yValues: s.yValues,
-            discontinuityIndices: s.discontinuityIndices,
-            xMin,
-            xMax,
-            maxBuckets,
-          });
-          ctx.beginPath();
-          let penDown = false;
-          for (let i = 0; i < dec.x.length; i++) {
-            const xv = dec.x[i];
-            const yv = dec.y[i];
-            if (xv === null || yv === null || !Number.isFinite(yv)) {
-              penDown = false;
-              continue;
-            }
-            const px = toPxX(xv);
-            const py = toPxY(yv);
-            if (!penDown) {
-              ctx.moveTo(px, py);
-              penDown = true;
-            } else {
-              ctx.lineTo(px, py);
-            }
+        let penDown = false;
+        for (let i = 0; i < dec.x.length; i++) {
+          const xv = dec.x[i];
+          const yv = dec.y[i];
+          if (xv === null || yv === null || !Number.isFinite(yv)) {
+            penDown = false;
+            continue;
           }
-          ctx.stroke();
-
-          // Explicit open/solid boundary feel or subtle discontinuity end markers when zoomed in cleanly
-          if (s.discontinuityIndices && s.discontinuityIndices.length > 0 && s.xValues.length <= maxBuckets * 2) {
-            ctx.setLineDash([]);
-            for (const dIdx of s.discontinuityIndices) {
-              const xv = s.xValues[dIdx];
-              const yLeft = s.yValues[dIdx];
-              const yRight = s.yValues[dIdx + 1];
-              if (xv < xMin || xv > xMax) continue;
-              if (Number.isFinite(yLeft)) {
-                ctx.beginPath();
-                ctx.fillStyle = paperBg;
-                ctx.arc(toPxX(xv), toPxY(yLeft), 3.2, 0, Math.PI * 2);
-                ctx.fill();
-                ctx.stroke();
-              }
-              if (Number.isFinite(yRight) && dIdx + 1 < s.xValues.length) {
-                ctx.beginPath();
-                ctx.fillStyle = paperBg;
-                ctx.arc(toPxX(s.xValues[dIdx + 1]), toPxY(yRight), 3.2, 0, Math.PI * 2);
-                ctx.fill();
-                ctx.stroke();
-              }
-            }
-          }
-        } else {
-          // Discrete-time stem plot
-          const baseLineY = toPxY(0);
-          ctx.setLineDash([]);
-          ctx.lineWidth = 1.7;
-          ctx.beginPath();
-          for (let i = 0; i < s.xValues.length; i++) {
-            const xv = s.xValues[i];
-            const yv = s.yValues[i];
-            if (xv < xMin - 1 || xv > xMax + 1 || !Number.isFinite(yv)) continue;
-            const px = toPxX(xv);
-            const py = toPxY(yv);
-            ctx.moveTo(px, baseLineY);
+          const px = toPxX(xv);
+          const py = toPxY(yv);
+          if (!penDown) {
+            ctx.moveTo(px, py);
+            penDown = true;
+          } else {
             ctx.lineTo(px, py);
           }
-          ctx.stroke();
+        }
+        ctx.stroke();
 
-          const stemRadius = plotW / Math.max(1, xSpan) > 12 ? 4.2 : 3.1;
-          for (let i = 0; i < s.xValues.length; i++) {
-            const xv = s.xValues[i];
-            const yv = s.yValues[i];
-            if (xv < xMin - 1 || xv > xMax + 1 || !Number.isFinite(yv)) continue;
-            const px = toPxX(xv);
-            const py = toPxY(yv);
-            ctx.beginPath();
-            ctx.arc(px, py, stemRadius, 0, Math.PI * 2);
-            if (s.dashed) {
+        if (s.discontinuityIndices && s.discontinuityIndices.length > 0 && s.xValues.length <= maxBuckets * 2) {
+          ctx.setLineDash([]);
+          for (const dIdx of s.discontinuityIndices) {
+            const xv = s.xValues[dIdx];
+            const yLeft = s.yValues[dIdx];
+            const yRight = s.yValues[dIdx + 1];
+            if (xv < xMin || xv > xMax) continue;
+            if (Number.isFinite(yLeft)) {
+              ctx.beginPath();
               ctx.fillStyle = paperBg;
+              ctx.arc(toPxX(xv), toPxY(yLeft), 3.2, 0, Math.PI * 2);
               ctx.fill();
               ctx.stroke();
-            } else {
-              ctx.fillStyle = s.color;
+            }
+            if (Number.isFinite(yRight) && dIdx + 1 < s.xValues.length) {
+              ctx.beginPath();
+              ctx.fillStyle = paperBg;
+              ctx.arc(toPxX(s.xValues[dIdx + 1]), toPxY(yRight), 3.2, 0, Math.PI * 2);
               ctx.fill();
+              ctx.stroke();
             }
           }
         }
-
-        // Symbolic Dirac delta arrows
-        if (s.diracs && s.diracs.length > 0) {
-          ctx.setLineDash([]);
-          ctx.lineWidth = 2.4;
-          const y0 = toPxY(0);
-          for (const d of s.diracs) {
-            if (d.position < xMin || d.position > xMax || !Number.isFinite(d.weight)) continue;
-            const px = toPxX(d.position);
-            const py = toPxY(d.weight);
-            const dir = d.weight >= 0 ? 1 : -1;
-            ctx.beginPath();
-            ctx.moveTo(px, y0);
-            ctx.lineTo(px, py);
-            ctx.stroke();
-
-            // Arrowhead
-            ctx.beginPath();
-            ctx.moveTo(px, py);
-            ctx.lineTo(px - 4.5, py + dir * 9);
-            ctx.lineTo(px + 4.5, py + dir * 9);
-            ctx.closePath();
-            ctx.fillStyle = s.color;
-            ctx.fill();
-
-            ctx.font = '600 11px "JetBrains Mono", monospace';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = d.weight >= 0 ? 'bottom' : 'top';
-            ctx.fillText(`δ ${d.weight.toFixed(2).replace(/\.00$/, '')}`, px, py - dir * 5);
-          }
-        }
-
-        ctx.restore();
-      }
-
-      // Crosshair / Linked Cursor vertical indicator
-      const activeCursorX = hoverState ? hoverState.xVal : verticalCursorX;
-      if (activeCursorX !== null && Number.isFinite(activeCursorX) && activeCursorX >= xMin && activeCursorX <= xMax) {
-        const cx = Math.round(toPxX(activeCursorX)) + 0.5;
-        ctx.save();
-        ctx.strokeStyle = hoverState ? inkColor : mutedInk;
-        ctx.lineWidth = 1.2;
-        ctx.setLineDash([4, 3]);
+      } else {
+        const baseLineY = toPxY(0);
+        ctx.setLineDash([]);
+        ctx.lineWidth = 1.7;
         ctx.beginPath();
-        ctx.moveTo(cx, PAD_TOP);
-        ctx.lineTo(cx, PAD_TOP + plotH);
+        for (let i = 0; i < s.xValues.length; i++) {
+          const xv = s.xValues[i];
+          const yv = s.yValues[i];
+          if (xv < xMin - 1 || xv > xMax + 1 || !Number.isFinite(yv)) continue;
+          const px = toPxX(xv);
+          const py = toPxY(yv);
+          ctx.moveTo(px, baseLineY);
+          ctx.lineTo(px, py);
+        }
         ctx.stroke();
-        ctx.restore();
 
-        if (hoverState) {
-          const cy = toPxY(hoverState.yVal);
-          if (cy >= PAD_TOP && cy <= PAD_TOP + plotH) {
-            ctx.save();
-            ctx.beginPath();
-            ctx.arc(cx, cy, 4.5, 0, Math.PI * 2);
+        const stemRadius = plotW / Math.max(1, xSpan) > 12 ? 4.2 : 3.1;
+        for (let i = 0; i < s.xValues.length; i++) {
+          const xv = s.xValues[i];
+          const yv = s.yValues[i];
+          if (xv < xMin - 1 || xv > xMax + 1 || !Number.isFinite(yv)) continue;
+          const px = toPxX(xv);
+          const py = toPxY(yv);
+          ctx.beginPath();
+          ctx.arc(px, py, stemRadius, 0, Math.PI * 2);
+          if (s.dashed) {
             ctx.fillStyle = paperBg;
             ctx.fill();
-            ctx.lineWidth = 2.5;
-            ctx.strokeStyle = hoverState.color;
             ctx.stroke();
-            ctx.restore();
+          } else {
+            ctx.fillStyle = s.color;
+            ctx.fill();
           }
         }
       }
 
-      ctx.restore(); // Unclip
+      if (s.diracs && s.diracs.length > 0) {
+        ctx.setLineDash([]);
+        ctx.lineWidth = 2.4;
+        const y0 = toPxY(0);
+        for (const d of s.diracs) {
+          if (d.position < xMin || d.position > xMax || !Number.isFinite(d.weight)) continue;
+          const px = toPxX(d.position);
+          const py = toPxY(d.weight);
+          const dir = d.weight >= 0 ? 1 : -1;
+          ctx.beginPath();
+          ctx.moveTo(px, y0);
+          ctx.lineTo(px, py);
+          ctx.stroke();
 
-      // Frame border + Crisp Ticks & Labels
-      ctx.strokeStyle = axisStrong;
-      ctx.lineWidth = 1;
-      ctx.strokeRect(PAD_LEFT + 0.5, PAD_TOP + 0.5, plotW, plotH);
+          ctx.beginPath();
+          ctx.moveTo(px, py);
+          ctx.lineTo(px - 4.5, py + dir * 9);
+          ctx.lineTo(px + 4.5, py + dir * 9);
+          ctx.closePath();
+          ctx.fillStyle = s.color;
+          ctx.fill();
 
-      ctx.font = '500 11px "JetBrains Mono", monospace';
-      ctx.fillStyle = inkColor;
-
-      // X ticks
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'top';
-      for (const xt of xTicks) {
-        const px = toPxX(xt);
-        if (px < PAD_LEFT + 14 || px > PAD_LEFT + plotW - 14) continue;
-        ctx.fillText(formatTick(xt), px, PAD_TOP + plotH + 5);
+          ctx.font = '600 11px "JetBrains Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = d.weight >= 0 ? 'bottom' : 'top';
+          ctx.fillText(`δ ${d.weight.toFixed(2).replace(/\.00$/, '')}`, px, py - dir * 5);
+        }
       }
 
-      // Y ticks
-      ctx.textAlign = 'right';
-      ctx.textBaseline = 'middle';
-      for (const yt of yTicks) {
-        const py = toPxY(yt);
-        if (py < PAD_TOP + 8 || py > PAD_TOP + plotH - 8) continue;
-        ctx.fillText(formatTick(yt), PAD_LEFT - 6, py);
-      }
+      ctx.restore();
+    }
 
-      // Axis titles
-      ctx.font = '500 12px "Hanken Grotesk", system-ui, sans-serif';
-      ctx.fillStyle = mutedInk;
-      ctx.textAlign = 'right';
-      ctx.textBaseline = 'bottom';
-      ctx.fillText(xLabel, PAD_LEFT + plotW, cssH - 2);
-
+    const activeCursorX = st.hoverState ? st.hoverState.xVal : st.verticalCursorX;
+    if (activeCursorX !== null && Number.isFinite(activeCursorX) && activeCursorX >= xMin && activeCursorX <= xMax) {
+      const cx = Math.round(toPxX(activeCursorX)) + 0.5;
       ctx.save();
-      ctx.translate(12, PAD_TOP + plotH / 2);
-      ctx.rotate(-Math.PI / 2);
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'top';
-      ctx.fillText(yLabel, 0, 0);
+      ctx.strokeStyle = st.hoverState ? inkColor : mutedInk;
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(cx, PAD_TOP);
+      ctx.lineTo(cx, PAD_TOP + plotH);
+      ctx.stroke();
       ctx.restore();
 
-      ctx.restore();
-
-      if (needsAnotherAnimFrame) {
-        rafIdRef.current = window.requestAnimationFrame(drawCanvas);
+      if (st.hoverState) {
+        const cy = toPxY(st.hoverState.yVal);
+        if (cy >= PAD_TOP && cy <= PAD_TOP + plotH) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(cx, cy, 4.5, 0, Math.PI * 2);
+          ctx.fillStyle = paperBg;
+          ctx.fill();
+          ctx.lineWidth = 2.5;
+          ctx.strokeStyle = st.hoverState.color;
+          ctx.stroke();
+          ctx.restore();
+        }
       }
-    },
-    [series, xLabel, yLabel, hoverState, verticalCursorX, highlightOverlay, theme, onFrameSample]
-  );
+    }
+
+    ctx.restore(); // Unclip
+
+    ctx.strokeStyle = axisStrong;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(PAD_LEFT + 0.5, PAD_TOP + 0.5, plotW, plotH);
+
+    ctx.font = '500 11px "JetBrains Mono", monospace';
+    ctx.fillStyle = inkColor;
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    for (const xt of xTicks) {
+      const px = toPxX(xt);
+      if (px < PAD_LEFT + 14 || px > PAD_LEFT + plotW - 14) continue;
+      ctx.fillText(formatTick(xt), px, PAD_TOP + plotH + 5);
+    }
+
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    for (const yt of yTicks) {
+      const py = toPxY(yt);
+      if (py < PAD_TOP + 8 || py > PAD_TOP + plotH - 8) continue;
+      ctx.fillText(formatTick(yt), PAD_LEFT - 6, py);
+    }
+
+    ctx.font = '500 12px "Hanken Grotesk", system-ui, sans-serif';
+    ctx.fillStyle = mutedInk;
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'bottom';
+    ctx.fillText(st.xLabel, PAD_LEFT + plotW, cssH - 2);
+
+    ctx.save();
+    ctx.translate(12, PAD_TOP + plotH / 2);
+    ctx.rotate(-Math.PI / 2);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillText(st.yLabel, 0, 0);
+    ctx.restore();
+
+    ctx.restore();
+
+    if (needsAnotherAnimFrame) {
+      rafIdRef.current = window.requestAnimationFrame(drawCanvas);
+    }
+  }, []);
 
   const scheduleDraw = useCallback(() => {
     if (rafIdRef.current !== null) return;
@@ -536,17 +542,52 @@ export function SignalCanvas({
 
   useEffect(() => {
     scheduleDraw();
-  }, [scheduleDraw, series, theme, hoverState, verticalCursorX, highlightOverlay]);
+  }, [scheduleDraw, series, theme, hoverState, verticalCursorX, highlightOverlay, xLabel, yLabel]);
 
+  // Clear stale hover marker when structure changes
+  useEffect(() => {
+    setHoverState(null);
+    setReadoutText('');
+  }, [structureSig]);
+
+  // Non-passive wheel listener so zoom prevents page scroll without console warnings
   useEffect(() => {
     const stage = stageRef.current;
-    if (!stage || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => scheduleDraw());
-    ro.observe(stage);
+    if (!stage) return;
+
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const rect = stage.getBoundingClientRect();
+      const plotW = Math.max(20, rect.width - PAD_LEFT - PAD_RIGHT);
+      const plotH = Math.max(20, rect.height - PAD_TOP - PAD_BOTTOM);
+
+      const factor = Math.exp(e.deltaY * 0.0014);
+      const [x0, x1] = viewXRef.current;
+      const [y0, y1] = viewYRef.current;
+      const u = Math.min(1, Math.max(0, (e.clientX - rect.left - PAD_LEFT) / plotW));
+      const v = Math.min(1, Math.max(0, 1 - (e.clientY - rect.top - PAD_TOP) / plotH));
+
+      const fx = x0 + u * (x1 - x0);
+      const fy = y0 + v * (y1 - y0);
+      const nxSpan = Math.max(1e-4, Math.min(1e5, (x1 - x0) * factor));
+      const nySpan = Math.max(1e-4, Math.min(1e5, (y1 - y0) * factor));
+
+      viewXRef.current = [fx - u * nxSpan, fx + (1 - u) * nxSpan];
+      viewYRef.current = [fy - v * nySpan, fy + (1 - v) * nySpan];
+      userNavigatedRef.current = true;
+      scheduleDraw();
+    };
+
+    stage.addEventListener('wheel', onWheel, { passive: false });
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => scheduleDraw()) : null;
+    ro?.observe(stage);
+
     return () => {
-      ro.disconnect();
+      stage.removeEventListener('wheel', onWheel);
+      ro?.disconnect();
       if (rafIdRef.current !== null) {
         window.cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = null;
       }
     };
   }, [scheduleDraw]);
@@ -583,17 +624,7 @@ export function SignalCanvas({
       return;
     }
 
-    const [yMin, yMax] = viewYRef.current;
-    const plotH = Math.max(20, rect.height - PAD_TOP - PAD_BOTTOM);
-    const py = PAD_TOP + (1 - (yv - yMin) / Math.max(1e-12, yMax - yMin)) * plotH;
-
-    setHoverState({
-      cssX: PAD_LEFT + ((xv - xMin) / Math.max(1e-12, xMax - xMin)) * plotW,
-      cssY: py,
-      xVal: xv,
-      yVal: yv,
-      color: primary.color,
-    });
+    setHoverState({ xVal: xv, yVal: yv, color: primary.color });
     setReadoutText(`${formatTick(xv)} , ${formatTick(yv)}`);
     onHoverX?.(xv);
   };
@@ -694,31 +725,6 @@ export function SignalCanvas({
     }
   };
 
-  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    const stage = stageRef.current;
-    if (!stage) return;
-    const rect = stage.getBoundingClientRect();
-    const plotW = Math.max(20, rect.width - PAD_LEFT - PAD_RIGHT);
-    const plotH = Math.max(20, rect.height - PAD_TOP - PAD_BOTTOM);
-
-    const factor = Math.exp(e.deltaY * 0.0014);
-    const [x0, x1] = viewXRef.current;
-    const [y0, y1] = viewYRef.current;
-    const u = Math.min(1, Math.max(0, (e.clientX - rect.left - PAD_LEFT) / plotW));
-    const v = Math.min(1, Math.max(0, 1 - (e.clientY - rect.top - PAD_TOP) / plotH));
-
-    const fx = x0 + u * (x1 - x0);
-    const fy = y0 + v * (y1 - y0);
-    const nxSpan = Math.max(1e-4, Math.min(1e5, (x1 - x0) * factor));
-    const nySpan = Math.max(1e-4, Math.min(1e5, (y1 - y0) * factor));
-
-    viewXRef.current = [fx - u * nxSpan, fx + (1 - u) * nxSpan];
-    viewYRef.current = [fy - v * nySpan, fy + (1 - v) * nySpan];
-    userNavigatedRef.current = true;
-    scheduleDraw();
-  };
-
   const handleResetView = () => {
     userNavigatedRef.current = false;
     viewXRef.current = [...defaultXRange];
@@ -816,7 +822,13 @@ export function SignalCanvas({
         <div className="lab-canvas-legend">
           {visibleSeries.map((s) => (
             <span key={s.id} className="lab-legend-chip">
-              <span className="lab-legend-swatch" style={{ background: s.color }} aria-hidden="true" />
+              {s.dashed ? (
+                <svg width="16" height="6" viewBox="0 0 16 6" aria-hidden="true">
+                  <line x1="0" y1="3" x2="16" y2="3" stroke={s.color} strokeWidth="2.2" strokeDasharray="4 2.5" />
+                </svg>
+              ) : (
+                <span className="lab-legend-swatch" style={{ background: s.color }} aria-hidden="true" />
+              )}
               <span className="mono">{s.label}</span>
             </span>
           ))}
@@ -878,7 +890,6 @@ export function SignalCanvas({
             onHoverX?.(null);
           }
         }}
-        onWheel={handleWheel}
         onKeyDown={handleKeyDown}
       >
         {!hasData ? (

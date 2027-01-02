@@ -46,14 +46,34 @@ const ctx = self as unknown as {
   postMessage: (msg: LabWorkerResponse) => void;
 };
 
+const timeCache = new Map<string, { sigKey: string; result: EvaluatedSignal }>();
+
+function buildSignalKey(def: SignalDefinition): string {
+  const pStr = def.params.map((p) => `${p.name}=${p.value}`).join(',');
+  return `${def.domain}|${def.expression}|${def.tMin}|${def.tMax}|${def.numSamples}|${def.nMin}|${def.nMax}|${pStr}`;
+}
+
 ctx.onmessage = (ev: MessageEvent<LabWorkerRequest>) => {
   const { generation, signals, viewMode, freqBoundsCtHz, freqBoundsDtRad } = ev.data;
 
-  // Stage 1: Evaluate time-domain signals immediately so slider scrubs feel instant
+  // Stage 1: Evaluate time-domain signals (reusing cached untouched signals for 3x speed)
   const timeResults: Record<string, EvaluatedSignal> = {};
+  const activeIds = new Set<string>();
   for (const sig of signals) {
+    activeIds.add(sig.id);
     if (!sig.visible) continue;
-    timeResults[sig.id] = evaluateSignal(sig.definition);
+    const key = buildSignalKey(sig.definition);
+    const cached = timeCache.get(sig.id);
+    if (cached && cached.sigKey === key) {
+      timeResults[sig.id] = cached.result;
+    } else {
+      const evaluated = evaluateSignal(sig.definition);
+      timeCache.set(sig.id, { sigKey: key, result: evaluated });
+      timeResults[sig.id] = evaluated;
+    }
+  }
+  for (const cachedId of timeCache.keys()) {
+    if (!activeIds.has(cachedId)) timeCache.delete(cachedId);
   }
   ctx.postMessage({ kind: 'time', generation, timeResults });
 

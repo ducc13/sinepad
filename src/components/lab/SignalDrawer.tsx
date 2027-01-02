@@ -91,6 +91,15 @@ export function SignalDrawer({
             />
           </span>
         </button>
+        <button
+          type="button"
+          className="btn btn-sm lab-sheet-add-btn"
+          onClick={onAddSignal}
+          aria-label="Add signal"
+        >
+          <Plus size={15} aria-hidden="true" />
+          <span>Add</span>
+        </button>
       </div>
 
       <div className="lab-drawer-header ui-sans">

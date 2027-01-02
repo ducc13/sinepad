@@ -108,7 +108,6 @@ export function LinkedViews({
 }: LinkedViewsProps) {
   const { theme } = useTheme();
   const [hoveredFreqX, setHoveredFreqX] = useState<number | null>(null);
-  const [hoveredTimeX, setHoveredTimeX] = useState<number | null>(null);
 
   const selectedSignal = signals.find((s) => s.id === selectedId) ?? signals[0];
   const hasAnyCt = signals.some((s) => s.visible && s.definition.domain === 'ct');
@@ -349,9 +348,7 @@ export function LinkedViews({
 
   const selectedTimeEval = selectedSignal ? timeResults[selectedSignal.id] : undefined;
 
-  const handleTimeHover = useCallback((xv: number | null) => {
-    setHoveredTimeX(xv);
-  }, []);
+  const handleTimeHover = useCallback((_xv: number | null) => {}, []);
 
   const handleFreqHover = useCallback((fv: number | null) => {
     setHoveredFreqX(fv);
@@ -373,11 +370,6 @@ export function LinkedViews({
                 </span>
               )}
             </span>
-            {hoveredTimeX !== null && (
-              <span className="mono lab-pane-meta tabular">
-                {selectedSignal?.definition.domain === 'dt' ? `n ≈ ${Math.round(hoveredTimeX)}` : `t = ${hoveredTimeX.toFixed(3)}`}
-              </span>
-            )}
           </div>
 
           <SignalCanvas
@@ -405,11 +397,6 @@ export function LinkedViews({
               Frequency Domain ({hasAnyDt && !hasAnyCt ? 'DTFT' : 'CTFT'})
               {computingFreq && <span className="lab-linked-hint"> · updating…</span>}
             </span>
-            {hoveredFreqX !== null && (
-              <span className="mono lab-pane-meta tabular">
-                {hasAnyDt && !hasAnyCt ? `ω̂ = ${hoveredFreqX.toFixed(3)} rad` : `f = ${hoveredFreqX.toFixed(3)} Hz`}
-              </span>
-            )}
           </div>
 
           {/* Approximation notice stays visible inside the frequency view, never inside collapsed Explain drawer */}

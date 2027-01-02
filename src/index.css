@@ -2490,27 +2490,47 @@ input[type='range'].range-output::-moz-range-thumb {
     display: flex;
     flex-direction: column;
     min-height: calc(100dvh - 104px);
-    padding-bottom: 120px;
+    padding-bottom: 72px;
   }
 
   .lab-workspace-body.drawer-closed .lab-signal-drawer {
     display: flex;
   }
 
+  .lab-drawer-header {
+    display: none;
+  }
+
   .lab-drawer-collapse-btn {
     display: none;
   }
 
+  .lab-toolbar {
+    padding: 0.35rem 0.5rem;
+    gap: 0.3rem;
+  }
+
+  .lab-toolbar-group {
+    gap: 0.25rem;
+  }
+
+  .lab-toolbar .btn-sm {
+    min-height: 38px;
+    padding: 0.24rem 0.48rem;
+    font-size: 0.78rem;
+    gap: 0.25rem;
+  }
+
   .lab-stage-plots {
-    padding: 0.5rem;
+    padding: 0.45rem;
   }
 
   .lab-view-pane {
-    min-height: 290px;
+    min-height: 270px;
   }
 
   .lab-canvas-stage {
-    min-height: 250px;
+    min-height: 235px;
   }
 
   .lab-signal-drawer {
@@ -2525,18 +2545,18 @@ input[type='range'].range-output::-moz-range-thumb {
     border-top-right-radius: 14px;
     background: var(--paper-card);
     padding-bottom: env(safe-area-inset-bottom);
-    height: min(78dvh, 640px);
-    max-height: 82dvh;
+    height: min(76dvh, 620px);
+    max-height: 80dvh;
     will-change: transform;
     transition: transform 220ms var(--ease-out);
   }
 
   .lab-signal-drawer.snap-peek {
-    transform: translateY(calc(100% - 108px - env(safe-area-inset-bottom)));
+    transform: translateY(calc(100% - 58px - env(safe-area-inset-bottom)));
   }
 
   .lab-signal-drawer.snap-half {
-    transform: translateY(calc(100% - 44dvh));
+    transform: translateY(calc(100% - 42dvh));
   }
 
   .lab-signal-drawer.snap-full {
@@ -2545,24 +2565,31 @@ input[type='range'].range-output::-moz-range-thumb {
 
   .lab-sheet-grab-row {
     display: flex;
-    justify-content: center;
+    align-items: center;
+    justify-content: space-between;
+    padding-right: 0.65rem;
     border-bottom: 1px solid var(--border-hairline);
   }
 
   .lab-sheet-handle {
-    width: 100%;
-    min-height: 44px;
+    flex: 1 1 auto;
+    min-height: 48px;
     border: none;
     background: transparent;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 0.2rem;
-    padding: 0.3rem 0.75rem;
+    gap: 0.18rem;
+    padding: 0.25rem 0.5rem 0.25rem 3.5rem;
     color: var(--ink);
     cursor: pointer;
     touch-action: none;
+  }
+
+  .lab-sheet-add-btn {
+    flex-shrink: 0;
+    min-height: 36px;
   }
 
   .lab-sheet-pill {

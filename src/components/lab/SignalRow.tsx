@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { ChevronDown, ChevronRight, Eye, EyeOff, Sliders, Trash2 } from 'lucide-react';
 import { MAX_EXPR_LENGTH, MAX_SAMPLES } from '../../core/math/conventions';
 import { LAB_CURVE_PALETTE, getLabCurveColor } from '../../core/signal/labPalette';
@@ -29,7 +29,7 @@ interface SignalRowProps {
   onRemove: () => void;
 }
 
-export function SignalRow({
+export const SignalRow = memo(function SignalRow({
   item,
   index,
   isSelected,
@@ -347,4 +347,4 @@ export function SignalRow({
       </div>
     </div>
   );
-}
+});

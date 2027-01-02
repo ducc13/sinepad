@@ -24,6 +24,13 @@ export function useLabWorker(
 ): UseLabWorkerResult {
   const workerRef = useRef<Worker | null>(null);
   const generationRef = useRef(0);
+  const inFlightRef = useRef(false);
+  const pendingReqRef = useRef<{
+    signals: LabWorkerSignalInput[];
+    viewMode: LabViewMode;
+    freqBoundsCtHz: [number, number];
+    freqBoundsDtRad: [number, number];
+  } | null>(null);
   const viewModeRef = useRef<LabViewMode>(viewMode);
   viewModeRef.current = viewMode;
 
@@ -37,6 +44,25 @@ export function useLabWorker(
   const [freqResults, setFreqResults] = useState<Record<string, LabWorkerFreqEntry>>({});
   const [computingFreq, setComputingFreq] = useState(false);
 
+  const dispatchNextIfPending = () => {
+    const w = workerRef.current;
+    const next = pendingReqRef.current;
+    if (!w || !next) {
+      inFlightRef.current = false;
+      return;
+    }
+    pendingReqRef.current = null;
+    inFlightRef.current = true;
+    const gen = ++generationRef.current;
+    w.postMessage({
+      generation: gen,
+      signals: next.signals,
+      viewMode: next.viewMode,
+      freqBoundsCtHz: next.freqBoundsCtHz,
+      freqBoundsDtRad: next.freqBoundsDtRad,
+    });
+  };
+
   useEffect(() => {
     if (typeof Worker === 'undefined') return;
     const w = new Worker(new URL('../workers/signalWorker.ts', import.meta.url), {
@@ -44,13 +70,20 @@ export function useLabWorker(
     });
     w.onmessage = (ev: MessageEvent<LabWorkerResponse>) => {
       const msg = ev.data;
-      if (msg.generation !== generationRef.current) return;
-      if (msg.kind === 'time') {
-        setTimeResults(msg.timeResults);
-        if (viewModeRef.current === 'time') setComputingFreq(false);
+      if (msg.generation === generationRef.current) {
+        if (msg.kind === 'time') {
+          setTimeResults(msg.timeResults);
+          if (viewModeRef.current === 'time') {
+            setComputingFreq(false);
+            dispatchNextIfPending();
+          }
+        } else {
+          setFreqResults(msg.freqResults);
+          setComputingFreq(false);
+          dispatchNextIfPending();
+        }
       } else {
-        setFreqResults(msg.freqResults);
-        setComputingFreq(false);
+        dispatchNextIfPending();
       }
     };
     workerRef.current = w;
@@ -63,9 +96,9 @@ export function useLabWorker(
   }, []);
 
   useEffect(() => {
-    const gen = ++generationRef.current;
-
     if (!workerRef.current) {
+      const gen = ++generationRef.current;
+      void gen;
       const nextTime: Record<string, EvaluatedSignal> = {};
       const nextFreq: Record<string, LabWorkerFreqEntry> = {};
       for (const sig of signals) {
@@ -117,6 +150,12 @@ export function useLabWorker(
     }
 
     if (viewMode !== 'time') setComputingFreq(true);
+    if (inFlightRef.current) {
+      pendingReqRef.current = { signals, viewMode, freqBoundsCtHz, freqBoundsDtRad };
+      return;
+    }
+    inFlightRef.current = true;
+    const gen = ++generationRef.current;
     workerRef.current.postMessage({
       generation: gen,
       signals,
