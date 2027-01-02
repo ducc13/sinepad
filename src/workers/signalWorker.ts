@@ -51,6 +51,7 @@ const ctx = self as unknown as {
 };
 
 const timeCache = new Map<string, { sigKey: string; result: EvaluatedSignal }>();
+const lastPostedKey = new Map<string, string>();
 
 function buildSignalKey(def: SignalDefinition, effectiveSamples: number): string {
   const pStr = def.params.map((p) => `${p.name}=${p.value}`).join(',');
@@ -68,7 +69,7 @@ ctx.onmessage = (ev: MessageEvent<LabWorkerRequest>) => {
   const { generation, signals, viewMode, freqBoundsCtHz, freqBoundsDtRad, previewMaxSamples } = ev.data;
   const isPreview = Boolean(previewMaxSamples && previewMaxSamples > 0);
 
-  // Stage 1: Evaluate time-domain signals (cached per signal signature so untouched curves skip work)
+  // Stage 1: Evaluate time-domain signals; only send changed signals back over postMessage
   const timeResults: Record<string, EvaluatedSignal> = {};
   const activeIds = new Set<string>();
   const effectiveDefs = new Map<string, SignalDefinition>();
@@ -79,17 +80,24 @@ ctx.onmessage = (ev: MessageEvent<LabWorkerRequest>) => {
     const effDef = getEffectiveDef(sig.definition, previewMaxSamples);
     effectiveDefs.set(sig.id, effDef);
     const key = buildSignalKey(effDef, effDef.numSamples);
+    let evaluated: EvaluatedSignal;
     const cached = timeCache.get(sig.id);
     if (cached && cached.sigKey === key) {
-      timeResults[sig.id] = cached.result;
+      evaluated = cached.result;
     } else {
-      const evaluated = evaluateSignal(effDef);
+      evaluated = evaluateSignal(effDef);
       timeCache.set(sig.id, { sigKey: key, result: evaluated });
+    }
+    if (lastPostedKey.get(sig.id) !== key) {
+      lastPostedKey.set(sig.id, key);
       timeResults[sig.id] = evaluated;
     }
   }
   for (const cachedId of timeCache.keys()) {
-    if (!activeIds.has(cachedId)) timeCache.delete(cachedId);
+    if (!activeIds.has(cachedId)) {
+      timeCache.delete(cachedId);
+      lastPostedKey.delete(cachedId);
+    }
   }
   ctx.postMessage({ kind: 'time', generation, isPreview, timeResults });
 

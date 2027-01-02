@@ -10,7 +10,7 @@ import type {
   LabWorkerSignalInput,
 } from '../workers/signalWorker';
 
-export const PREVIEW_MAX_SAMPLES = 2048;
+export const PREVIEW_MAX_SAMPLES = 1024;
 
 export interface UseLabWorkerResult {
   timeResults: Record<string, EvaluatedSignal>;
@@ -184,7 +184,9 @@ export function useLabWorker(
       const msg = ev.data;
       if (msg.generation === generationRef.current) {
         if (msg.kind === 'time') {
-          setTimeResults(msg.timeResults);
+          if (Object.keys(msg.timeResults).length > 0) {
+            setTimeResults((prev) => ({ ...prev, ...msg.timeResults }));
+          }
           if (latestCommittedRef.current.viewMode === 'time') {
             setComputingFreq(false);
             inFlightRef.current = false;

@@ -74,9 +74,12 @@ const ParamSliderRow = memo(function ParamSliderRow({
 
     if (idleTimerRef.current !== null) {
       window.clearTimeout(idleTimerRef.current);
+      idleTimerRef.current = null;
     }
-    // Commit full-res evaluation after ~150 ms idle (or earlier on pointerUp)
-    idleTimerRef.current = window.setTimeout(flushCommit, 150);
+    // Only schedule 150ms idle commit when not holding pointer; pointerup flushes full-res on release
+    if (!isDraggingRef.current) {
+      idleTimerRef.current = window.setTimeout(flushCommit, 150);
+    }
   };
 
   return (

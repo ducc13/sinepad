@@ -1928,6 +1928,12 @@ input[type='range'].range-output::-moz-range-thumb {
   gap: 0.35rem;
 }
 
+.lab-slider-head-right .scrub-number {
+  min-width: 5.4ch;
+  text-align: right;
+  contain: layout style;
+}
+
 .lab-range-toggle {
   display: inline-flex;
   align-items: center;
