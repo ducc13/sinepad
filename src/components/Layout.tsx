@@ -33,6 +33,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const { theme, toggleTheme } = useTheme();
   const location = useLocation();
   const isLabRoute = location.pathname.startsWith('/lab');
+  const isPlaygroundLab = location.pathname === '/lab';
   const [modulesOpen, setModulesOpen] = useState(false);
   const [alignMenuLeft, setAlignMenuLeft] = useState(false);
   const menuWrapRef = useRef<HTMLDivElement | null>(null);
@@ -87,7 +88,7 @@ export function Layout({ children }: { children: ReactNode }) {
   }, [modulesOpen]);
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell${isPlaygroundLab ? ' is-playground-lab' : ''}`}>
       <a className="skip-link" href="#main-content">
         Skip to content
       </a>
@@ -247,7 +248,10 @@ export function Layout({ children }: { children: ReactNode }) {
         </nav>
       )}
 
-      <main id="main-content" className={isLabRoute ? 'lab-main' : undefined}>
+      <main
+        id="main-content"
+        className={isPlaygroundLab ? 'lab-main lab-playground-main' : isLabRoute ? 'lab-main' : undefined}
+      >
         {children}
       </main>
 
