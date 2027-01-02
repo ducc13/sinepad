@@ -1650,6 +1650,24 @@ input[type='range'].range-output::-moz-range-thumb {
   background-image: none;
 }
 
+.app-shell.is-playground-lab .lab-subbar {
+  padding: 3px 0.85rem;
+  min-height: 40px;
+}
+
+.app-shell.is-playground-lab .lab-subbar-inner {
+  max-width: 100%;
+}
+
+.app-shell.is-playground-lab .modules-menu-trigger {
+  border-radius: var(--r-sm);
+}
+
+.app-shell.is-playground-lab .modules-popover {
+  box-shadow: none;
+  border-color: var(--border-strong);
+}
+
 .lab-playground-main {
   max-width: 100%;
   width: 100%;

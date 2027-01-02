@@ -128,50 +128,56 @@ export function Layout({ children }: { children: ReactNode }) {
       {isLabRoute && (
         <nav className="lab-subbar" aria-label="Lab modules">
           <div className="lab-subbar-inner">
-            <div
-              className={`lab-tabs-shell${tabsCanLeft ? ' can-left' : ''}${tabsCanRight ? ' can-right' : ''}`}
-            >
-              {tabsCanLeft && (
-                <button
-                  type="button"
-                  className="preset-chevron preset-chevron-left"
-                  onClick={() => scrollTabsByStep(-1)}
-                  aria-label="Scroll lab modules left"
-                >
-                  <ChevronLeft size={15} aria-hidden="true" />
-                </button>
-              )}
-
+            {!isPlaygroundLab && (
               <div
-                ref={tabsRef}
-                className="lab-live-tabs"
-                onScroll={syncTabEdges}
+                className={`lab-tabs-shell${tabsCanLeft ? ' can-left' : ''}${tabsCanRight ? ' can-right' : ''}`}
               >
-                {activeModules.map((mod) => (
-                  <NavLink
-                    key={mod.path}
-                    to={mod.path}
-                    end={mod.path === '/lab'}
-                    className={({ isActive }) => `nav-pill${isActive ? ' active' : ''}`}
+                {tabsCanLeft && (
+                  <button
+                    type="button"
+                    className="preset-chevron preset-chevron-left"
+                    onClick={() => scrollTabsByStep(-1)}
+                    aria-label="Scroll lab modules left"
                   >
-                    <span>{mod.label}</span>
-                  </NavLink>
-                ))}
-              </div>
+                    <ChevronLeft size={15} aria-hidden="true" />
+                  </button>
+                )}
 
-              {tabsCanRight && (
-                <button
-                  type="button"
-                  className="preset-chevron preset-chevron-right"
-                  onClick={() => scrollTabsByStep(1)}
-                  aria-label="Scroll lab modules right"
+                <div
+                  ref={tabsRef}
+                  className="lab-live-tabs"
+                  onScroll={syncTabEdges}
                 >
-                  <ChevronRight size={15} aria-hidden="true" />
-                </button>
-              )}
-            </div>
+                  {activeModules.map((mod) => (
+                    <NavLink
+                      key={mod.path}
+                      to={mod.path}
+                      end={mod.path === '/lab'}
+                      className={({ isActive }) => `nav-pill${isActive ? ' active' : ''}`}
+                    >
+                      <span>{mod.label}</span>
+                    </NavLink>
+                  ))}
+                </div>
 
-            <div className="modules-menu-wrap" ref={menuWrapRef}>
+                {tabsCanRight && (
+                  <button
+                    type="button"
+                    className="preset-chevron preset-chevron-right"
+                    onClick={() => scrollTabsByStep(1)}
+                    aria-label="Scroll lab modules right"
+                  >
+                    <ChevronRight size={15} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            )}
+
+            <div
+              className="modules-menu-wrap"
+              ref={menuWrapRef}
+              style={isPlaygroundLab ? { marginLeft: 0 } : undefined}
+            >
               <button
                 type="button"
                 className={`btn btn-sm modules-menu-trigger${modulesOpen ? ' is-open' : ''}`}
@@ -183,7 +189,7 @@ export function Layout({ children }: { children: ReactNode }) {
                     if (next && menuWrapRef.current) {
                       const rect = menuWrapRef.current.getBoundingClientRect();
                       const popoverWidth = Math.min(300, window.innerWidth - 32);
-                      setAlignMenuLeft(rect.right < popoverWidth + 16);
+                      setAlignMenuLeft(isPlaygroundLab || rect.right < popoverWidth + 16);
                     }
                     return next;
                   })
@@ -191,8 +197,9 @@ export function Layout({ children }: { children: ReactNode }) {
               >
                 <Layers size={14} aria-hidden="true" />
                 <span>
-                  Modules
-                  {currentModule && !currentModule.active ? `: ${currentModule.label}` : ''}
+                  {isPlaygroundLab
+                    ? `Modules: ${currentModule?.label ?? 'Signal Playground'}`
+                    : `Modules${currentModule && !currentModule.active ? `: ${currentModule.label}` : ''}`}
                 </span>
                 <ChevronDown
                   size={14}

@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, Eye, EyeOff, Sliders, Trash2 } from 'lucide-react';
 import { MAX_EXPR_LENGTH, MAX_SAMPLES } from '../../core/math/conventions';
-import { LAB_CURVE_PALETTE, getLabCurveColor } from '../../core/signal/labPalette';
+import { LAB_CURVE_PALETTE, getLabCurveColor, getLabCurveTextColor } from '../../core/signal/labPalette';
 import type { EvaluatedSignal, SignalDefinition, SignalParameter } from '../../core/signal/types';
 import { ScrubNumber, type ScrubNumberHandle } from '../ScrubNumber';
 import { useTheme } from '../../context/ThemeContext';
@@ -17,6 +17,7 @@ interface ParamSliderRowProps {
   signalId: string;
   param: SignalParameter;
   curveColor: string;
+  scrubTextColor: string;
   onParamPreview: (signalId: string, paramName: string, nextValue: number) => void;
   onParamCommit: (signalId: string, paramName: string, nextValue: number) => void;
   onBoundsChange: (paramName: string, patch: Partial<SignalParameter>) => void;
@@ -26,6 +27,7 @@ const ParamSliderRow = memo(function ParamSliderRow({
   signalId,
   param,
   curveColor,
+  scrubTextColor,
   onParamPreview,
   onParamCommit,
   onBoundsChange,
@@ -91,6 +93,7 @@ const ParamSliderRow = memo(function ParamSliderRow({
             max={param.max}
             step={param.step}
             label={`Value of ${param.name}`}
+            accentColor={scrubTextColor}
             onPreview={(val) => {
               latestValRef.current = val;
               if (rangeInputRef.current) rangeInputRef.current.value = String(val);
@@ -213,6 +216,7 @@ export const SignalRow = memo(function SignalRow({
 
   const def = item.definition;
   const color = getLabCurveColor(item.colorIndex, theme);
+  const scrubTextColor = getLabCurveTextColor(item.colorIndex, theme);
   const paletteEntry = LAB_CURVE_PALETTE[item.colorIndex % LAB_CURVE_PALETTE.length];
 
   const handleBoundsChange = useCallback(
@@ -353,6 +357,7 @@ export const SignalRow = memo(function SignalRow({
               signalId={item.id}
               param={p}
               curveColor={color}
+              scrubTextColor={scrubTextColor}
               onParamPreview={onParamPreview}
               onParamCommit={onParamCommit}
               onBoundsChange={handleBoundsChange}
