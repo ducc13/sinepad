@@ -151,7 +151,7 @@ export function synthesizeAudioSamples(opts: AudioSynthesisOptions): AudioSynthe
       const rem = totalOut - 1 - i;
       env = 0.5 * (1 - Math.cos((Math.PI * rem) / fadeOutCount));
     }
-    out[i] = Math.max(-0.22, Math.min(0.22, out[i] * scale * env));
+    out[i] = out[i] * scale * env;
   }
 
   return { buffer: out, sampleRate: audioRate, timeScale, dominantHz, peak };

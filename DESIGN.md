@@ -107,14 +107,10 @@ All color variables live in `src/styles/tokens.css`.
 - **Paper & Grid (Light default):** Neutral light grey-white `#F3F2EE` (`--paper`), ruled with pale cool blue-grey `#DFE6E4` minor 20px cells and `#D5DEDC` major lines every 5 cells (100px) so paper layers breathe cleanly, while plots use `#C4D0CD` (`--plot-grid`). Notebook sheets use `#FBFaf7` (`--paper-card`) and recessed benches use `#E8E7E2` (`--paper-inset`).
 - **Night Notebook (Dark mode):** Neutral graphite paper `#1A1C1E` (`--paper`), neutral `#2E3236` / `#393E43` grid (plots `#40464C`), soft off-white ink `#E8E6E0`, `#222528` sheets, `#151719` inset benches, `#33373B` borders, and lightened pen colors—halfway between cool navy and warm brown.
 - **Depth & Geometry:** Moderate radii (`10px–12px` panels/figures, `8px` controls, full-pill `999px` chips) with neutral black low-opacity shadows (`--shadow-panel`, `--shadow-hero`, `--shadow-popover`) creating clear paper-on-desk layering.
-- **Multi-Signal Lab Curve Palette (6 Colour-Blind-Safe Hues):** Inside the main Lab (`#/lab`), the background chrome is near-neutral and clean so each signal curve carries **one consistent colour** across both its time-domain plot (`x(t)` / `x[n]`) and its frequency-domain spectrum (`X(f)` / `X(e^{j\omega})`) rather than overloading blue vs. vermilion. Complex signals distinguish imaginary parts with dashed strokes in that same signal's colour:
-  1. **Cobalt:** `#1D4E89` light / `#6CB4FF` dark
-  2. **Vermilion:** `#D94126` light / `#FF7356` dark (`#B82C14` light text)
-  3. **Teal:** `#00705E` light / `#2DD4BF` dark (`#006151` light text)
-  4. **Violet:** `#7E32B0` light / `#C48FFA` dark (`#7228A3` light text)
-  5. **Ochre:** `#9A4D00` light / `#FBBF24` dark (`#8A4400` light text)
-  6. **Rose:** `#B5175B` light / `#F472B6` dark (`#9E114E` light text)
-- **Syllabus Module Convention (`--pen-input` / `--pen-output` / `--pen-highlight`):** Dedicated two-curve syllabus modules (Convolution, LTI Systems, Bode, Z-Transform, Laplace) keep the classic two-pen distinction between input (`x`), output/impulse (`h`, `δ`, `y`), and yellow highlights.
+- **Fixed Three-Pen Meaning:**
+  1. **Input Signal Pen (`--pen-input`):** Deep ink blue (`#1D4E89` light / `#76B1EB` dark) for primary CTAs, `x(t)` / `x[n]` / `Re{x}` / `|x|` curves, active nav states, and `WHY:` callouts.
+  2. **Output / Impulse Pen (`--pen-output`):** Clean red-orange vermilion (`#D94126` light / `#FF6B4A` dark; `#B82C14` / `#FF7B5C` for small text) for `Im{x}`, `∠Phase`, Dirac `δ(t)` impulse arrows, handwritten margin notes, and syntax errors.
+  3. **Highlighter Pen (`--pen-highlight`):** Translucent yellow `#F2D45C` (`rgba(242, 212, 92, 0.36)` light / `0.22` dark) used sparingly for *"look here"* highlights (`What to notice`, `sinc(0) = 1`, key value changes, `Live` tags).
 
 ## Typography
 
@@ -143,7 +139,7 @@ All color variables live in `src/styles/tokens.css`.
 - **Tagline is `"See your signals."` (with a period).**
   Why: matches the user's explicit copy instruction.
 
-- **Neutralized graph-paper / lab notebook identity & Lab Workspace exception:** Homepage (`#/`) and syllabus modules use neutral grey-white graph paper (`#F3F2EE`) or graphite dark mode (`#1A1C1E`), while the main multi-signal Lab (`#/lab`) keeps subtle grid lines strictly inside the interactive plot canvas with quiet neutral chrome and one consistent colour-blind-safe hue per signal across time and frequency views.
+- **Neutralized graph-paper / lab notebook identity: light neutral grey-white paper (`#F3F2EE`) with pale blue-grey grid (`#D5DEDC`) is the default, night mode is neutral graphite (`#1A1C1E`), shadows are low-opacity neutral black, and three fixed pens (ink blue, red-orange vermilion, translucent yellow highlighter) govern all visuals.**
   Why: keeps the site crisp and paper-authentic without shifting toward sepia brown or cold navy.
   <!-- 2026-12-07: "The new palette is too brown... Goal: halfway between the previous look (cool navy dark, near-white light) and the current warm brown look. Warm-neutral, not brown, not navy." -->
 

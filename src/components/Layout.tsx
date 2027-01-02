@@ -33,7 +33,6 @@ export function Layout({ children }: { children: ReactNode }) {
   const { theme, toggleTheme } = useTheme();
   const location = useLocation();
   const isLabRoute = location.pathname.startsWith('/lab');
-  const isPlaygroundLab = location.pathname === '/lab';
   const [modulesOpen, setModulesOpen] = useState(false);
   const [alignMenuLeft, setAlignMenuLeft] = useState(false);
   const menuWrapRef = useRef<HTMLDivElement | null>(null);
@@ -88,7 +87,7 @@ export function Layout({ children }: { children: ReactNode }) {
   }, [modulesOpen]);
 
   return (
-    <div className={`app-shell${isPlaygroundLab ? ' is-playground-lab' : ''}`}>
+    <div className="app-shell">
       <a className="skip-link" href="#main-content">
         Skip to content
       </a>
@@ -128,56 +127,50 @@ export function Layout({ children }: { children: ReactNode }) {
       {isLabRoute && (
         <nav className="lab-subbar" aria-label="Lab modules">
           <div className="lab-subbar-inner">
-            {!isPlaygroundLab && (
-              <div
-                className={`lab-tabs-shell${tabsCanLeft ? ' can-left' : ''}${tabsCanRight ? ' can-right' : ''}`}
-              >
-                {tabsCanLeft && (
-                  <button
-                    type="button"
-                    className="preset-chevron preset-chevron-left"
-                    onClick={() => scrollTabsByStep(-1)}
-                    aria-label="Scroll lab modules left"
-                  >
-                    <ChevronLeft size={15} aria-hidden="true" />
-                  </button>
-                )}
-
-                <div
-                  ref={tabsRef}
-                  className="lab-live-tabs"
-                  onScroll={syncTabEdges}
-                >
-                  {activeModules.map((mod) => (
-                    <NavLink
-                      key={mod.path}
-                      to={mod.path}
-                      end={mod.path === '/lab'}
-                      className={({ isActive }) => `nav-pill${isActive ? ' active' : ''}`}
-                    >
-                      <span>{mod.label}</span>
-                    </NavLink>
-                  ))}
-                </div>
-
-                {tabsCanRight && (
-                  <button
-                    type="button"
-                    className="preset-chevron preset-chevron-right"
-                    onClick={() => scrollTabsByStep(1)}
-                    aria-label="Scroll lab modules right"
-                  >
-                    <ChevronRight size={15} aria-hidden="true" />
-                  </button>
-                )}
-              </div>
-            )}
-
             <div
-              className="modules-menu-wrap"
-              ref={menuWrapRef}
-              style={isPlaygroundLab ? { marginLeft: 0 } : undefined}
+              className={`lab-tabs-shell${tabsCanLeft ? ' can-left' : ''}${tabsCanRight ? ' can-right' : ''}`}
             >
+              {tabsCanLeft && (
+                <button
+                  type="button"
+                  className="preset-chevron preset-chevron-left"
+                  onClick={() => scrollTabsByStep(-1)}
+                  aria-label="Scroll lab modules left"
+                >
+                  <ChevronLeft size={15} aria-hidden="true" />
+                </button>
+              )}
+
+              <div
+                ref={tabsRef}
+                className="lab-live-tabs"
+                onScroll={syncTabEdges}
+              >
+                {activeModules.map((mod) => (
+                  <NavLink
+                    key={mod.path}
+                    to={mod.path}
+                    end={mod.path === '/lab'}
+                    className={({ isActive }) => `nav-pill${isActive ? ' active' : ''}`}
+                  >
+                    <span>{mod.label}</span>
+                  </NavLink>
+                ))}
+              </div>
+
+              {tabsCanRight && (
+                <button
+                  type="button"
+                  className="preset-chevron preset-chevron-right"
+                  onClick={() => scrollTabsByStep(1)}
+                  aria-label="Scroll lab modules right"
+                >
+                  <ChevronRight size={15} aria-hidden="true" />
+                </button>
+              )}
+            </div>
+
+            <div className="modules-menu-wrap" ref={menuWrapRef}>
               <button
                 type="button"
                 className={`btn btn-sm modules-menu-trigger${modulesOpen ? ' is-open' : ''}`}
@@ -189,7 +182,7 @@ export function Layout({ children }: { children: ReactNode }) {
                     if (next && menuWrapRef.current) {
                       const rect = menuWrapRef.current.getBoundingClientRect();
                       const popoverWidth = Math.min(300, window.innerWidth - 32);
-                      setAlignMenuLeft(isPlaygroundLab || rect.right < popoverWidth + 16);
+                      setAlignMenuLeft(rect.right < popoverWidth + 16);
                     }
                     return next;
                   })
@@ -197,9 +190,8 @@ export function Layout({ children }: { children: ReactNode }) {
               >
                 <Layers size={14} aria-hidden="true" />
                 <span>
-                  {isPlaygroundLab
-                    ? `Modules: ${currentModule?.label ?? 'Signal Playground'}`
-                    : `Modules${currentModule && !currentModule.active ? `: ${currentModule.label}` : ''}`}
+                  Modules
+                  {currentModule && !currentModule.active ? `: ${currentModule.label}` : ''}
                 </span>
                 <ChevronDown
                   size={14}
@@ -255,10 +247,7 @@ export function Layout({ children }: { children: ReactNode }) {
         </nav>
       )}
 
-      <main
-        id="main-content"
-        className={isPlaygroundLab ? 'lab-main lab-playground-main' : isLabRoute ? 'lab-main' : undefined}
-      >
+      <main id="main-content" className={isLabRoute ? 'lab-main' : undefined}>
         {children}
       </main>
 
