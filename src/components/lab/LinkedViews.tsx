@@ -1,22 +1,26 @@
-import { useCallback, useMemo, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { Info } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 import { getLabCurveColor } from '../../core/signal/labPalette';
 import type { EvaluatedSignal } from '../../core/signal/types';
+import { useLabWorker } from '../../hooks/useLabWorker';
 import type { LabViewMode, LabWorkerFreqEntry } from '../../workers/signalWorker';
 import { SignalCanvas, type CanvasComponentOverlay, type CanvasSeries } from './SignalCanvas';
 import type { LabSignalItem } from './SignalRow';
 
-interface LinkedViewsProps {
+export interface LinkedViewsHandle {
+  requestParamPreview: (signalId: string, paramName: string, nextValue: number) => void;
+  getTimeResult: (signalId: string) => EvaluatedSignal | undefined;
+}
+
+interface LinkedViewsPanelProps {
   signals: LabSignalItem[];
   selectedId: string;
   viewMode: LabViewMode;
   complexMode: 're-im' | 'mag-phase';
-  timeResults: Record<string, EvaluatedSignal>;
-  freqResults: Record<string, LabWorkerFreqEntry>;
-  computingFreq: boolean;
   freqBoundsCtHz: [number, number];
   freqBoundsDtRad: [number, number];
+  onErrorsChange?: (errors: Record<string, string | undefined>) => void;
   onFrameSample?: (deltaMs: number) => void;
 }
 
@@ -94,6 +98,103 @@ function findNearestIndex(arr: number[], target: number): number {
   return lo;
 }
 
+/**
+ * Owns worker evaluation state so live slider preview updates never re-render the
+ * parent PlaygroundPage, SignalDrawer, toolbar, or Explain drawer.
+ */
+export const LinkedViewsPanel = forwardRef<LinkedViewsHandle, LinkedViewsPanelProps>(
+  function LinkedViewsPanel(
+    {
+      signals,
+      selectedId,
+      viewMode,
+      complexMode,
+      freqBoundsCtHz,
+      freqBoundsDtRad,
+      onErrorsChange,
+      onFrameSample,
+    },
+    ref
+  ) {
+    const workerInputs = useMemo(
+      () =>
+        signals.map((s) => ({
+          id: s.id,
+          colorIndex: s.colorIndex,
+          visible: s.visible,
+          definition: s.definition,
+        })),
+      [signals]
+    );
+
+    const { timeResults, freqResults, computingFreq, requestParamPreview } = useLabWorker(
+      workerInputs,
+      viewMode,
+      freqBoundsCtHz,
+      freqBoundsDtRad
+    );
+
+    const timeResultsRef = useRef(timeResults);
+    timeResultsRef.current = timeResults;
+
+    useImperativeHandle(
+      ref,
+      () => ({
+        requestParamPreview,
+        getTimeResult: (id: string) => timeResultsRef.current[id],
+      }),
+      [requestParamPreview]
+    );
+
+    const lastErrorSigRef = useRef('');
+    useEffect(() => {
+      if (!onErrorsChange) return;
+      const errMap: Record<string, string | undefined> = {};
+      const parts: string[] = [];
+      for (const s of signals) {
+        const err = timeResults[s.id]?.error?.hint || timeResults[s.id]?.error?.message;
+        if (err) {
+          errMap[s.id] = err;
+          parts.push(`${s.id}:${err}`);
+        }
+      }
+      const nextSig = parts.join('|');
+      if (nextSig !== lastErrorSigRef.current) {
+        lastErrorSigRef.current = nextSig;
+        onErrorsChange(errMap);
+      }
+    }, [timeResults, signals, onErrorsChange]);
+
+    return (
+      <LinkedViews
+        signals={signals}
+        selectedId={selectedId}
+        viewMode={viewMode}
+        complexMode={complexMode}
+        timeResults={timeResults}
+        freqResults={freqResults}
+        computingFreq={computingFreq}
+        freqBoundsCtHz={freqBoundsCtHz}
+        freqBoundsDtRad={freqBoundsDtRad}
+        onFrameSample={onFrameSample}
+      />
+    );
+  }
+);
+
+interface LinkedViewsProps {
+  signals: LabSignalItem[];
+  selectedId: string;
+  viewMode: LabViewMode;
+  complexMode: 're-im' | 'mag-phase';
+  timeResults: Record<string, EvaluatedSignal>;
+  freqResults: Record<string, LabWorkerFreqEntry>;
+  computingFreq: boolean;
+  freqBoundsCtHz: [number, number];
+  freqBoundsDtRad: [number, number];
+  onFrameSample?: (deltaMs: number) => void;
+}
+
 export function LinkedViews({
   signals,
   selectedId,
@@ -121,8 +222,7 @@ export function LinkedViews({
       const evalSig = timeResults[sig.id];
       if (!evalSig || evalSig.error || evalSig.xValues.length === 0) continue;
       const color = getLabCurveColor(sig.colorIndex, theme);
-      const baseLabel =
-        sig.definition.domain === 'ct' ? `x${i + 1}(t)` : `x${i + 1}[n]`;
+      const baseLabel = sig.definition.domain === 'ct' ? `x${i + 1}(t)` : `x${i + 1}[n]`;
 
       if (!evalSig.isComplex) {
         list.push({
@@ -311,10 +411,7 @@ export function LinkedViews({
       const im = freqEntry.ctft.numIm[idx] ?? 0;
       const mag = freqEntry.ctft.numMag[idx] ?? Math.hypot(re, im);
       const phaseRad = Math.atan2(im, re);
-      const peakTime = Math.max(
-        1,
-        timeBounds.yRange[1] * 0.45
-      );
+      const peakTime = Math.max(1, timeBounds.yRange[1] * 0.45);
       const maxSpec = Math.max(1e-6, ...freqEntry.ctft.numMag.filter(Number.isFinite));
       return {
         freq: hoveredFreqX,
