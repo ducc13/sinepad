@@ -2,18 +2,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { ExplainDrawer } from '../components/lab/ExplainDrawer';
 import { LabToolbar } from '../components/lab/LabToolbar';
-import { LinkedViews } from '../components/lab/LinkedViews';
+import { LinkedViewsPanel, type LinkedViewsHandle } from '../components/lab/LinkedViews';
 import { SignalDrawer } from '../components/lab/SignalDrawer';
 import type { LabSignalItem } from '../components/lab/SignalRow';
 import { useSignalContext } from '../context/SignalContext';
 import { playSynthesizedAudio, stopAudioPlayback } from '../core/audio/synthPlayback';
+import { DEFAULT_CT_SAMPLES, DEFAULT_DT_SAMPLES } from '../core/math/conventions';
 import { syncAutoParams, type AutoSliderSyncResult } from '../core/signal/autoParams';
 import { LAB_CURVE_PALETTE } from '../core/signal/labPalette';
-import { DEFAULT_CT_SAMPLES, DEFAULT_DT_SAMPLES } from '../core/math/conventions';
 import { createDefaultSignal } from '../core/signal/presets';
 import type { SignalDefinition } from '../core/signal/types';
 import { decodeLabFromQuery, encodeLabToQuery } from '../core/signal/urlCodec';
-import { useLabWorker } from '../hooks/useLabWorker';
 import type { LabViewMode } from '../workers/signalWorker';
 
 const EXTRA_EXPRESSIONS_CT = [
@@ -52,9 +51,12 @@ export function PlaygroundPage() {
   const [viewMode, setViewMode] = useState<LabViewMode>('time');
   const [complexMode, setComplexMode] = useState<'re-im' | 'mag-phase'>('re-im');
   const [autoFeedback, setAutoFeedback] = useState<Record<string, AutoSliderSyncResult>>({});
+  const [signalErrors, setSignalErrors] = useState<Record<string, string | undefined>>({});
   const [copiedLink, setCopiedLink] = useState(false);
   const [playingAudio, setPlayingAudio] = useState(false);
   const [audioNotice, setAudioNotice] = useState<string | null>(null);
+
+  const linkedViewsRef = useRef<LinkedViewsHandle | null>(null);
 
   const effectiveSelectedId = useMemo(() => {
     if (signals.some((s) => s.id === selectedId)) return selectedId;
@@ -119,24 +121,6 @@ export function PlaygroundPage() {
 
   const freqBoundsDtRad = useMemo<[number, number]>(() => [-Math.PI, Math.PI], []);
 
-  const workerInputs = useMemo(
-    () =>
-      signals.map((s) => ({
-        id: s.id,
-        colorIndex: s.colorIndex,
-        visible: s.visible,
-        definition: s.definition,
-      })),
-    [signals]
-  );
-
-  const { timeResults, freqResults, computingFreq } = useLabWorker(
-    workerInputs,
-    viewMode,
-    freqBoundsCtHz,
-    freqBoundsDtRad
-  );
-
   const handleUpdateDefinition = useCallback(
     (id: string, patch: Partial<SignalDefinition>, clearPresetMeta = false) => {
       setSignals((prev) =>
@@ -160,6 +144,31 @@ export function PlaygroundPage() {
     },
     []
   );
+
+  // Live preview during slider/scrub drags: zero React state update in PlaygroundPage!
+  const handleParamPreview = useCallback((id: string, paramName: string, nextValue: number) => {
+    linkedViewsRef.current?.requestParamPreview(id, paramName, nextValue);
+  }, []);
+
+  // Committed update on drag release or ~150ms idle: syncs state & triggers full-res worker eval
+  const handleParamCommit = useCallback((id: string, paramName: string, nextValue: number) => {
+    setSignals((prev) =>
+      prev.map((item) => {
+        if (item.id !== id) return item;
+        const currentParam = item.definition.params.find((p) => p.name === paramName);
+        if (!currentParam || currentParam.value === nextValue) return item;
+        return {
+          ...item,
+          definition: {
+            ...item.definition,
+            params: item.definition.params.map((p) =>
+              p.name === paramName ? { ...p, value: nextValue } : p
+            ),
+          },
+        };
+      })
+    );
+  }, []);
 
   const handleDomainChange = useCallback(
     (id: string, nextDomain: 'ct' | 'dt') => {
@@ -302,7 +311,7 @@ export function PlaygroundPage() {
       setAudioNotice(null);
       return;
     }
-    const evalSig = timeResults[effectiveSelectedId];
+    const evalSig = linkedViewsRef.current?.getTimeResult(effectiveSelectedId);
     const sigItem = signals.find((s) => s.id === effectiveSelectedId) ?? signals[0];
     if (!evalSig || !sigItem || evalSig.xValues.length < 2) {
       setAudioNotice('Nothing audible in current signal.');
@@ -354,13 +363,15 @@ export function PlaygroundPage() {
         <SignalDrawer
           signals={signals}
           selectedId={effectiveSelectedId}
-          timeResults={timeResults}
+          signalErrors={signalErrors}
           autoFeedback={autoFeedback}
           desktopOpen={drawerOpen}
           onToggleDesktopOpen={() => setDrawerOpen((v) => !v)}
           onSelectSignal={setSelectedId}
           onAddSignal={handleAddSignal}
           onUpdateDefinition={handleUpdateDefinition}
+          onParamPreview={handleParamPreview}
+          onParamCommit={handleParamCommit}
           onDomainChange={handleDomainChange}
           onCycleColor={handleCycleColor}
           onToggleVisible={handleToggleVisible}
@@ -401,16 +412,15 @@ export function PlaygroundPage() {
           )}
 
           <div className="lab-stage-plots">
-            <LinkedViews
+            <LinkedViewsPanel
+              ref={linkedViewsRef}
               signals={signals}
               selectedId={effectiveSelectedId}
               viewMode={viewMode}
               complexMode={complexMode}
-              timeResults={timeResults}
-              freqResults={freqResults}
-              computingFreq={computingFreq}
               freqBoundsCtHz={freqBoundsCtHz}
               freqBoundsDtRad={freqBoundsDtRad}
+              onErrorsChange={setSignalErrors}
               onFrameSample={handleFrameSample}
             />
           </div>

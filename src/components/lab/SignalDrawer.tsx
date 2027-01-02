@@ -1,19 +1,21 @@
-import { useRef, useState } from 'react';
+import { memo, useRef, useState } from 'react';
 import { ChevronUp, PanelLeftClose, Plus } from 'lucide-react';
 import type { AutoSliderSyncResult } from '../../core/signal/autoParams';
-import type { EvaluatedSignal, SignalDefinition } from '../../core/signal/types';
+import type { SignalDefinition } from '../../core/signal/types';
 import { SignalRow, type LabSignalItem } from './SignalRow';
 
 interface SignalDrawerProps {
   signals: LabSignalItem[];
   selectedId: string;
-  timeResults: Record<string, EvaluatedSignal>;
+  signalErrors: Record<string, string | undefined>;
   autoFeedback: Record<string, AutoSliderSyncResult>;
   desktopOpen: boolean;
   onToggleDesktopOpen: () => void;
   onSelectSignal: (id: string) => void;
   onAddSignal: () => void;
   onUpdateDefinition: (id: string, patch: Partial<SignalDefinition>, clearPresetMeta?: boolean) => void;
+  onParamPreview: (id: string, paramName: string, nextValue: number) => void;
+  onParamCommit: (id: string, paramName: string, nextValue: number) => void;
   onDomainChange: (id: string, domain: 'ct' | 'dt') => void;
   onCycleColor: (id: string) => void;
   onToggleVisible: (id: string) => void;
@@ -22,16 +24,18 @@ interface SignalDrawerProps {
 
 export type SheetSnap = 'peek' | 'half' | 'full';
 
-export function SignalDrawer({
+export const SignalDrawer = memo(function SignalDrawer({
   signals,
   selectedId,
-  timeResults,
+  signalErrors,
   autoFeedback,
   desktopOpen,
   onToggleDesktopOpen,
   onSelectSignal,
   onAddSignal,
   onUpdateDefinition,
+  onParamPreview,
+  onParamCommit,
   onDomainChange,
   onCycleColor,
   onToggleVisible,
@@ -129,18 +133,20 @@ export function SignalDrawer({
             index={index}
             isSelected={sig.id === selectedId}
             canRemove={signals.length > 1}
-            evaluated={timeResults[sig.id]}
+            errorText={signalErrors[sig.id]}
             autoHint={autoFeedback[sig.id]?.hint}
             capNotice={autoFeedback[sig.id]?.capNotice}
-            onSelect={() => onSelectSignal(sig.id)}
-            onUpdateDefinition={(patch, clearMeta) => onUpdateDefinition(sig.id, patch, clearMeta)}
-            onDomainChange={(dom) => onDomainChange(sig.id, dom)}
-            onCycleColor={() => onCycleColor(sig.id)}
-            onToggleVisible={() => onToggleVisible(sig.id)}
-            onRemove={() => onRemoveSignal(sig.id)}
+            onSelect={onSelectSignal}
+            onUpdateDefinition={onUpdateDefinition}
+            onParamPreview={onParamPreview}
+            onParamCommit={onParamCommit}
+            onDomainChange={onDomainChange}
+            onCycleColor={onCycleColor}
+            onToggleVisible={onToggleVisible}
+            onRemove={onRemoveSignal}
           />
         ))}
       </div>
     </aside>
   );
-}
+});

@@ -18,11 +18,14 @@ export interface LabWorkerRequest {
   viewMode: LabViewMode;
   freqBoundsCtHz: [number, number];
   freqBoundsDtRad: [number, number];
+  /** During live slider/scrub drags, cap CT points at <= ~2048 for smooth 60fps preview. */
+  previewMaxSamples?: number;
 }
 
 export interface LabWorkerTimeResponse {
   kind: 'time';
   generation: number;
+  isPreview: boolean;
   timeResults: Record<string, EvaluatedSignal>;
 }
 
@@ -36,6 +39,7 @@ export interface LabWorkerFreqEntry {
 export interface LabWorkerFreqResponse {
   kind: 'freq';
   generation: number;
+  isPreview: boolean;
   freqResults: Record<string, LabWorkerFreqEntry>;
 }
 
@@ -47,43 +51,64 @@ const ctx = self as unknown as {
 };
 
 const timeCache = new Map<string, { sigKey: string; result: EvaluatedSignal }>();
+const lastPostedKey = new Map<string, string>();
 
-function buildSignalKey(def: SignalDefinition): string {
+function buildSignalKey(def: SignalDefinition, effectiveSamples: number): string {
   const pStr = def.params.map((p) => `${p.name}=${p.value}`).join(',');
-  return `${def.domain}|${def.expression}|${def.tMin}|${def.tMax}|${def.numSamples}|${def.nMin}|${def.nMax}|${pStr}`;
+  return `${def.domain}|${def.expression}|${def.tMin}|${def.tMax}|${effectiveSamples}|${def.nMin}|${def.nMax}|${pStr}`;
+}
+
+function getEffectiveDef(def: SignalDefinition, previewMaxSamples?: number): SignalDefinition {
+  if (previewMaxSamples && previewMaxSamples > 0 && def.domain === 'ct' && def.numSamples > previewMaxSamples) {
+    return { ...def, numSamples: previewMaxSamples };
+  }
+  return def;
 }
 
 ctx.onmessage = (ev: MessageEvent<LabWorkerRequest>) => {
-  const { generation, signals, viewMode, freqBoundsCtHz, freqBoundsDtRad } = ev.data;
+  const { generation, signals, viewMode, freqBoundsCtHz, freqBoundsDtRad, previewMaxSamples } = ev.data;
+  const isPreview = Boolean(previewMaxSamples && previewMaxSamples > 0);
 
-  // Stage 1: Evaluate time-domain signals (reusing cached untouched signals for 3x speed)
+  // Stage 1: Evaluate time-domain signals; only send changed signals back over postMessage
   const timeResults: Record<string, EvaluatedSignal> = {};
   const activeIds = new Set<string>();
+  const effectiveDefs = new Map<string, SignalDefinition>();
+
   for (const sig of signals) {
     activeIds.add(sig.id);
     if (!sig.visible) continue;
-    const key = buildSignalKey(sig.definition);
+    const effDef = getEffectiveDef(sig.definition, previewMaxSamples);
+    effectiveDefs.set(sig.id, effDef);
+    const key = buildSignalKey(effDef, effDef.numSamples);
+    let evaluated: EvaluatedSignal;
     const cached = timeCache.get(sig.id);
     if (cached && cached.sigKey === key) {
-      timeResults[sig.id] = cached.result;
+      evaluated = cached.result;
     } else {
-      const evaluated = evaluateSignal(sig.definition);
+      evaluated = evaluateSignal(effDef);
       timeCache.set(sig.id, { sigKey: key, result: evaluated });
+    }
+    if (lastPostedKey.get(sig.id) !== key) {
+      lastPostedKey.set(sig.id, key);
       timeResults[sig.id] = evaluated;
     }
   }
   for (const cachedId of timeCache.keys()) {
-    if (!activeIds.has(cachedId)) timeCache.delete(cachedId);
+    if (!activeIds.has(cachedId)) {
+      timeCache.delete(cachedId);
+      lastPostedKey.delete(cachedId);
+    }
   }
-  ctx.postMessage({ kind: 'time', generation, timeResults });
+  ctx.postMessage({ kind: 'time', generation, isPreview, timeResults });
 
-  // Stage 2: If Frequency view is open, run unmodified CTFT/DTFT engine off main thread
+  // Stage 2: Frequency transform if Frequency or Both view is active
   if (viewMode === 'time') return;
 
+  const numFreqPoints = isPreview ? 220 : 480;
   const freqResults: Record<string, LabWorkerFreqEntry> = {};
   for (const sig of signals) {
     if (!sig.visible) continue;
-    const def = sig.definition;
+    const def = effectiveDefs.get(sig.id) ?? sig.definition;
     if (def.domain === 'ct') {
       const ctft = evaluateCtft({
         id: def.id,
@@ -95,7 +120,7 @@ ctx.onmessage = (ev: MessageEvent<LabWorkerRequest>) => {
         freqUnit: 'hz',
         fMin: freqBoundsCtHz[0],
         fMax: freqBoundsCtHz[1],
-        numFreqPoints: 480,
+        numFreqPoints,
         params: def.params,
       });
       freqResults[sig.id] = { id: sig.id, domain: 'ct', ctft };
@@ -109,11 +134,11 @@ ctx.onmessage = (ev: MessageEvent<LabWorkerRequest>) => {
         freqUnit: 'rad',
         omegaMin: freqBoundsDtRad[0],
         omegaMax: freqBoundsDtRad[1],
-        numFreqPoints: 480,
+        numFreqPoints,
         params: def.params,
       });
       freqResults[sig.id] = { id: sig.id, domain: 'dt', dtft };
     }
   }
-  ctx.postMessage({ kind: 'freq', generation, freqResults });
+  ctx.postMessage({ kind: 'freq', generation, isPreview, freqResults });
 };
