@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Download, RotateCcw, Table } from 'lucide-react';
+import { Download, MoreHorizontal, RotateCcw, Table } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 import { decimateSeriesMinMax } from '../../core/signal/decimate';
 
@@ -120,7 +120,9 @@ export function SignalCanvas({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const [showTable, setShowTable] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [readoutText, setReadoutText] = useState<string>('');
+  const moreWrapRef = useRef<HTMLDivElement | null>(null);
   const [hoverState, setHoverState] = useState<{
     xVal: number;
     yVal: number;
@@ -797,6 +799,24 @@ export function SignalCanvas({
     link.click();
   };
 
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMoreOpen(false);
+    };
+    const onDown = (e: MouseEvent) => {
+      if (moreWrapRef.current && !moreWrapRef.current.contains(e.target as Node)) {
+        setMoreOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('mousedown', onDown);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('mousedown', onDown);
+    };
+  }, [moreOpen]);
+
   const visibleSeries = useMemo(() => series.filter((s) => s.visible && s.xValues.length > 0), [series]);
 
   const tableRows = useMemo(() => {
@@ -840,37 +860,95 @@ export function SignalCanvas({
               {readoutText}
             </span>
           )}
-          <button
-            type="button"
-            className="lab-icon-btn"
-            onClick={handleResetView}
-            title="Reset zoom & pan (0)"
-            aria-label="Reset zoom and pan"
-          >
-            <RotateCcw size={14} aria-hidden="true" />
-            <span>Reset</span>
-          </button>
-          <button
-            type="button"
-            className="lab-icon-btn"
-            aria-expanded={showTable}
-            onClick={() => setShowTable((v) => !v)}
-            disabled={!hasData}
-            title="Accessible sample table"
-          >
-            <Table size={14} aria-hidden="true" />
-            <span>Table</span>
-          </button>
-          <button
-            type="button"
-            className="lab-icon-btn"
-            onClick={handleExportPng}
-            disabled={!hasData}
-            title="Export plot as PNG"
-          >
-            <Download size={14} aria-hidden="true" />
-            <span>PNG</span>
-          </button>
+          <div className="lab-canvas-inline-actions">
+            <button
+              type="button"
+              className="lab-icon-btn"
+              onClick={handleResetView}
+              title="Reset zoom & pan (0)"
+              aria-label="Reset zoom and pan"
+            >
+              <RotateCcw size={14} aria-hidden="true" />
+              <span>Reset</span>
+            </button>
+            <button
+              type="button"
+              className="lab-icon-btn"
+              aria-expanded={showTable}
+              onClick={() => setShowTable((v) => !v)}
+              disabled={!hasData}
+              title="Accessible sample table"
+            >
+              <Table size={14} aria-hidden="true" />
+              <span>Table</span>
+            </button>
+            <button
+              type="button"
+              className="lab-icon-btn"
+              onClick={handleExportPng}
+              disabled={!hasData}
+              title="Export plot as PNG"
+            >
+              <Download size={14} aria-hidden="true" />
+              <span>PNG</span>
+            </button>
+          </div>
+
+          <div className="lab-canvas-more-wrap" ref={moreWrapRef}>
+            <button
+              type="button"
+              className="lab-icon-btn lab-canvas-more-btn"
+              aria-label="Plot actions"
+              aria-haspopup="menu"
+              aria-expanded={moreOpen}
+              onClick={() => setMoreOpen((v) => !v)}
+            >
+              <MoreHorizontal size={16} aria-hidden="true" />
+            </button>
+
+            {moreOpen && (
+              <div className="lab-canvas-more-menu" role="menu" aria-label="Plot actions">
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="lab-dropdown-item-row"
+                  onClick={() => {
+                    handleResetView();
+                    setMoreOpen(false);
+                  }}
+                >
+                  <span>Reset view</span>
+                  <RotateCcw size={14} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="lab-dropdown-item-row"
+                  disabled={!hasData}
+                  onClick={() => {
+                    setShowTable((v) => !v);
+                    setMoreOpen(false);
+                  }}
+                >
+                  <span>{showTable ? 'Hide table' : 'Sample table'}</span>
+                  <Table size={14} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="lab-dropdown-item-row"
+                  disabled={!hasData}
+                  onClick={() => {
+                    handleExportPng();
+                    setMoreOpen(false);
+                  }}
+                >
+                  <span>Export PNG</span>
+                  <Download size={14} aria-hidden="true" />
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
